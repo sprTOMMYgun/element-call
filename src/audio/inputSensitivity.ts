@@ -17,6 +17,16 @@ const HOLD_MS = 300;
 const TICK_MS = 20;
 
 let level = MIN_LEVEL;
+let context: AudioContext | undefined;
+
+/**
+ * Creates and starts the measuring audio engine. Browsers only let audio start
+ * after a click, so call this from one (the Input sensitivity switch does).
+ */
+export function primeInputMeter(): void {
+  context ??= new AudioContext();
+  if (context.state === "suspended") void context.resume();
+}
 
 /** The microphone's current level in dBFS, for the Quality menu's meter. */
 export function currentInputLevel(): number {
@@ -31,7 +41,6 @@ export function currentInputLevel(): number {
  * microphone. Returns a function that stops it and reopens the gate.
  */
 export function startInputSensitivity(): () => void {
-  let context: AudioContext | undefined;
   let analyser: AnalyserNode | undefined;
   let source: MediaStreamAudioSourceNode | undefined;
   let copy: MediaStreamTrack | undefined;
@@ -73,6 +82,14 @@ export function startInputSensitivity(): () => void {
     }
     if (context?.state === "suspended") void context.resume();
 
+    if (context?.state !== "running") {
+      // Can't hear the microphone, so never hold it shut.
+      level = MIN_LEVEL;
+      if (closedByUs && !mic.isMuted) track.enabled = true;
+      closedByUs = false;
+      return;
+    }
+
     analyser!.getFloatTimeDomainData(samples);
     let sum = 0;
     for (const s of samples) sum += s * s;
@@ -108,7 +125,6 @@ export function startInputSensitivity(): () => void {
     const mic = getLiveMicrophone();
     if (closedByUs && mic && !mic.isMuted) mic.mediaStreamTrack.enabled = true;
     release();
-    void context?.close();
     level = MIN_LEVEL;
   };
 }

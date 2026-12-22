@@ -61,6 +61,7 @@ import { serverAudio } from "../config/effectiveMediaQuality";
 import {
   currentInputLevel,
   MIN_LEVEL,
+  primeInputMeter,
   startInputSensitivity,
 } from "../audio/inputSensitivity";
 
@@ -227,6 +228,7 @@ const InputSensitivity: FC = () => {
         checked={threshold !== null}
         onSelect={(e) => {
           e.preventDefault();
+          primeInputMeter();
           inputSensitivitySetting.setValue(
             threshold === null ? DEFAULT_SENSITIVITY : null,
           );
@@ -236,7 +238,10 @@ const InputSensitivity: FC = () => {
         <div
           className={ownStyles.sliderRow}
           onKeyDown={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            primeInputMeter();
+          }}
         >
           <div className={ownStyles.sliderLabel}>
             <span>Send when louder than</span>
@@ -561,6 +566,11 @@ export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
   sharing,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const openMenu = (open: boolean): void => {
+    // Opening the menu is a click, which lets the level meter's audio start.
+    if (open) primeInputMeter();
+    setMenuOpen(open);
+  };
   // Input sensitivity runs for as long as the call view is shown.
   useEffect(() => startInputSensitivity(), []);
   // Keeps the left/right swap on the microphone as it is (re)published.
@@ -577,7 +587,7 @@ export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
     <div className={ownStyles.overlay}>
       <QualityMenu
         open={menuOpen}
-        onOpenChange={setMenuOpen}
+        onOpenChange={openMenu}
         sharing={sharing}
         trigger={
           <Button
