@@ -88,8 +88,26 @@ type ChannelProcessor = TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> 
   options: ChannelOptions;
   /** Where soundboard sounds are mixed into the microphone. */
   bus?: GainNode;
+  /** The Crunch effect (a bit-crusher) on everything sent. */
+  crusher?: WaveShaperNode;
   context?: AudioContext;
 };
+
+/** How much Crunch is applied, 0 (off) to 1 (maximum). */
+let crunch = 0;
+
+/** A stepped curve that crushes the audio to fewer bits the higher `amount` is. */
+function crushCurve(amount: number): Float32Array<ArrayBuffer> | null {
+  if (amount <= 0) return null;
+  const bits = 16 - amount * 14; // 16 bits (clean) down to 2 bits (destroyed)
+  const steps = Math.pow(2, bits) / 2;
+  const curve = new Float32Array(new ArrayBuffer(65536 * 4));
+  for (let i = 0; i < curve.length; i++) {
+    const x = (i / (curve.length - 1)) * 2 - 1;
+    curve[i] = Math.round(x * steps) / steps;
+  }
+  return curve;
+}
 
 /** Once a sound has been played, the microphone keeps its mixer for the call. */
 let mixerWanted = false;
@@ -116,6 +134,17 @@ function channelProcessor(options: ChannelOptions): ChannelProcessor {
       );
       const out = audioContext.createMediaStreamDestination();
       out.channelCount = stereo ? 2 : 1;
+      // Sounds join the microphone first, so the channel switches and Crunch
+      // apply to them as well.
+      const bus = audioContext.createGain();
+      const mix = audioContext.createGain();
+      mix.channelCount = stereo ? 2 : 1;
+      mix.channelCountMode = "explicit";
+      source.connect(mix);
+      bus.connect(mix);
+      const crusher = audioContext.createWaveShaper();
+      crusher.curve = crushCurve(crunch);
+      crusher.connect(out);
       if (stereo) {
         const splitter = audioContext.createChannelSplitter(2);
         const merger = audioContext.createChannelMerger(2);
@@ -124,20 +153,19 @@ function channelProcessor(options: ChannelOptions): ChannelProcessor {
         const rightGain = audioContext.createGain();
         leftGain.gain.value = options.left ? 1 : 0;
         rightGain.gain.value = options.right ? 1 : 0;
-        source.connect(splitter);
+        mix.connect(splitter);
         splitter.connect(leftGain, options.swap ? 1 : 0);
         splitter.connect(rightGain, options.swap ? 0 : 1);
         leftGain.connect(merger, 0, 0);
         rightGain.connect(merger, 0, 1);
-        merger.connect(out);
+        merger.connect(crusher);
         nodes.push(splitter, leftGain, rightGain, merger);
       } else {
-        source.connect(out);
+        mix.connect(crusher);
       }
-      const bus = audioContext.createGain();
-      bus.connect(out);
-      nodes.push(source, bus, out);
+      nodes.push(source, bus, mix, crusher, out);
       processor.bus = bus;
+      processor.crusher = crusher;
       processor.context = audioContext;
       processor.processedTrack = out.stream.getAudioTracks()[0];
       if (audioContext.state === "suspended") await audioContext.resume();
@@ -168,6 +196,7 @@ export async function setMicrophoneChannels(
       (track.mediaStreamTrack.getSettings().channelCount ?? 1) >= 2;
     const needed =
       mixerWanted ||
+      crunch > 0 ||
       (twoChannels && (options.swap || !options.left || !options.right));
     if (needed && !(active && sameChannels(current.options, options))) {
       swapContext ??= new AudioContext({ latencyHint: "interactive" });
@@ -176,6 +205,23 @@ export async function setMicrophoneChannels(
     } else if (!needed && active) {
       await track.stopProcessor();
     }
+  }
+}
+
+/**
+ * Sets the Crunch effect on everything sent (voice and soundboard), 0 to 1.
+ * Changes straight away.
+ */
+export async function setMicrophoneCrunch(amount: number): Promise<void> {
+  crunch = Math.min(1, Math.max(0, amount));
+  await setMicrophoneChannels(lastOptions);
+  for (const room of liveRooms) {
+    const track = room.localParticipant.getTrackPublication(
+      Track.Source.Microphone,
+    )?.track;
+    if (!(track instanceof LocalAudioTrack)) continue;
+    const processor = track.getProcessor() as ChannelProcessor | undefined;
+    if (processor?.crusher) processor.crusher.curve = crushCurve(crunch);
   }
 }
 

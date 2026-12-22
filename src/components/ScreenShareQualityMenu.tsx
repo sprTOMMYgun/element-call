@@ -32,6 +32,7 @@ import classNames from "classnames";
 import {
   applyLiveQuality,
   setMicrophoneChannels,
+  setMicrophoneCrunch,
 } from "@element-hq/matrixrtc-sdk";
 
 import styles from "./MediaMuteAndSwitchButton.module.css";
@@ -41,6 +42,7 @@ import { Config } from "../config/Config";
 import {
   audioBitrateSetting,
   audioStereoSetting,
+  crunchSetting,
   audioSendLeftSetting,
   audioSendRightSetting,
   audioSwapChannelsSetting,
@@ -193,8 +195,9 @@ function withDefault(
   );
 }
 
-/** Applies the channel switches (swap, left, right) to the microphone being sent. */
+/** Applies the channel switches (swap, left, right) and Crunch to the microphone being sent. */
 function applyChannels(): void {
+  setMicrophoneCrunch(crunchSetting.getValue()).catch(() => {});
   const stereo = audioStereoSetting.getValue() ?? serverAudio().stereo;
   setMicrophoneChannels({
     swap: stereo && audioSwapChannelsSetting.getValue(),
@@ -205,9 +208,9 @@ function applyChannels(): void {
   );
 }
 
-/** Opus bitrates the slider steps through, in bits per second (8 kbps to Opus's maximum). */
+/** Opus bitrates the slider steps through, in bits per second (Opus's 6 kbps minimum to its maximum). */
 const BITRATES = [
-  8_000, 12_000, 16_000, 24_000, 32_000, 48_000, 64_000, 96_000, 128_000,
+  6_000, 8_000, 12_000, 16_000, 24_000, 32_000, 48_000, 64_000, 96_000, 128_000,
   160_000, 192_000, 256_000, 320_000, 384_000, 448_000, 510_000,
 ];
 
@@ -220,6 +223,40 @@ function nearestStep(bitrate: number): number {
 }
 
 const kbps = (b: number): string => `${Math.round(b / 1000)} kbps`;
+
+/** Crunch: a bit-crusher on everything you send. Applies straight away. */
+const Crunch: FC = () => {
+  const [amount, setAmount] = useSetting(crunchSetting);
+  return (
+    <div
+      className={ownStyles.sliderRow}
+      onKeyDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        primeInputMeter();
+      }}
+    >
+      <div className={ownStyles.sliderLabel}>
+        <span>Crunch</span>
+        <span>{amount === 0 ? "Off" : `${Math.round(amount * 100)}%`}</span>
+      </div>
+      <Slider
+        label="Crunch"
+        value={amount}
+        min={0}
+        max={1}
+        step={0.05}
+        onValueChange={setAmount}
+        onValueCommit={(v) =>
+          setMicrophoneCrunch(v).catch((e: unknown) =>
+            console.warn("Couldn't change the Crunch", e),
+          )
+        }
+        tooltipFormatter={(v) => (v === 0 ? "Off" : `${Math.round(v * 100)}%`)}
+      />
+    </div>
+  );
+};
 
 const DEFAULT_SENSITIVITY = -50;
 
@@ -449,6 +486,7 @@ const MicrophoneSection: FC = () => {
       {toggle("Noise suppression", noise, setNoise)}
       {toggle("Automatic gain control", gain, setGain)}
       <InputSensitivity />
+      <Crunch />
       {stereo && echo && (
         <MenuItem
           as="div"

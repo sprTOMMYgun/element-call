@@ -16,7 +16,7 @@ the official release.
 | src/components/ScreenShareQualityMenu.module.css (new) | Position of that button, and the bitrate slider |
 | src/config/effectiveMediaQuality.ts (new) | config.json's media quality with this browser's microphone choices on top |
 | src/settings/settings.ts | Two per-browser settings: microphone bitrate and stereo (null = config.json decides) |
-| sdk/src/media-backend/livekit/liveQuality.ts (new) | A LiveKit audio processor that swaps the microphone's left and right channels (for upside-down stereo mics) and can silence either channel; it also mixes soundboard sounds into the microphone (playIntoMicrophone). Changes the running screen share (resolution, frame rate, bitrate) and microphone (bitrate; processing switches via a quick mic restart) without rejoining |
+| sdk/src/media-backend/livekit/liveQuality.ts (new) | A LiveKit audio processor that swaps the microphone's left and right channels (for upside-down stereo mics) and can silence either channel; it also mixes soundboard sounds into the microphone (playIntoMicrophone) before the channel switches, and applies an optional Crunch bit-crusher (setMicrophoneCrunch). Changes the running screen share (resolution, frame rate, bitrate) and microphone (bitrate; processing switches via a quick mic restart) without rejoining |
 | sdk/src/media-backend/livekit/Publisher.ts | Registers its room for those live changes |
 | sdk/index.ts | Exports applyLiveQuality, getLiveMicrophone and setMicrophoneChannelSwap |
 | src/audio/inputSensitivity.ts (new) | Discord-style input sensitivity (noise gate): only sends the mic while it is louder than a threshold, with a short hold; never touches a muted mic |

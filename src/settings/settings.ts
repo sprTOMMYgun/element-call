@@ -256,6 +256,8 @@ export const audioSendRightSetting = new Setting<boolean>(
   "audio-send-right",
   true,
 );
+// Crunch (bit-crusher) on everything you send, 0 (off) to 1. For laughs.
+export const crunchSetting = new Setting<number>("crunch", 0);
 // How loud soundboard sounds are mixed into your microphone (0–1).
 export const soundboardVolumeSetting = new Setting<number>(
   "soundboard-volume",
