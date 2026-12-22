@@ -6,7 +6,14 @@ Please see LICENSE in the repository root for full details.
 */
 // Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
-import { type FC, type ReactElement, useCallback, useRef, useState } from "react";
+import {
+  type FC,
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Button,
   Menu,
@@ -19,7 +26,12 @@ import {
   ChevronUpIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 import { type MatrixClient } from "matrix-js-sdk";
-import { playIntoMicrophone } from "@element-hq/matrixrtc-sdk";
+import {
+  onSoundboardMessage,
+  playIntoMicrophone,
+  type PlayingSound,
+  sendSoundboardMessage,
+} from "@element-hq/matrixrtc-sdk";
 
 import menuStyles from "./MediaMuteAndSwitchButton.module.css";
 import styles from "./ScreenShareQualityMenu.module.css";
@@ -33,7 +45,6 @@ const MAX_BYTES = 1024 * 1024;
 // Like Discord: "5 second" clips often run a little over (MP3 padding).
 const MAX_SECONDS = 5.2;
 const MAX_NAME = 32;
-const COOLDOWN_MS = 3000;
 
 interface Sound {
   id: string;
@@ -78,9 +89,75 @@ async function decode(bytes: ArrayBuffer): Promise<AudioBuffer> {
 
 const audioCache = new Map<string, ArrayBuffer>();
 
+async function soundBytes(client: MatrixClient, sound: Sound): Promise<ArrayBuffer> {
+  let bytes = audioCache.get(sound.id);
+  if (!bytes) {
+    bytes = await (await api(client, `/sounds/${sound.id}`)).arrayBuffer();
+    audioCache.set(sound.id, bytes);
+  }
+  return bytes;
+}
+
 /**
- * The shared soundboard: play a sound into your microphone so everyone in the
- * call hears it, upload your own (up to 5 seconds, 1 MB), and delete your own.
+ * Your own queue: sounds you click play one after another. Everyone has their
+ * own queue, so different people's sounds overlap.
+ */
+const queue: { sound: Sound; client: MatrixClient }[] = [];
+let playing: PlayingSound | undefined;
+let draining = false;
+/** Where the queue reports problems and its length (set by the open menu). */
+let report: (message: string | null) => void = () => {};
+let setQueued: (n: number) => void = () => {};
+
+async function drain(): Promise<void> {
+  if (draining) return;
+  draining = true;
+  try {
+    while (queue.length > 0) {
+      const { sound, client } = queue.shift()!;
+      try {
+        const bytes = await soundBytes(client, sound);
+        const result = await playIntoMicrophone(
+          await decode(bytes),
+          soundboardVolumeSetting.getValue(),
+        );
+        if (result === "muted" || result === "no-microphone") {
+          queue.length = 0;
+          report(
+            result === "muted"
+              ? "Unmute your microphone to play sounds."
+              : "Your microphone isn't in the call, so sounds can't be sent.",
+          );
+          break;
+        }
+        playing = result;
+        setQueued(queue.length + 1);
+        await result.ended;
+      } catch (e) {
+        report(e instanceof Error ? e.message : String(e));
+      } finally {
+        playing = undefined;
+        setQueued(queue.length);
+      }
+    }
+  } finally {
+    draining = false;
+  }
+}
+
+/** Stops the sound playing now and empties your queue. */
+function stopAllLocal(): void {
+  queue.length = 0;
+  playing?.stop();
+  playing = undefined;
+  setQueued(0);
+}
+
+/**
+ * The shared soundboard: play sounds into your microphone so everyone in the
+ * call hears them (your clicks queue up and play one after another), stop all
+ * sounds for everyone, upload your own (up to 5.2 seconds, 1 MB), and delete
+ * your own.
  */
 const SoundboardMenu: FC<{
   client: MatrixClient;
@@ -96,7 +173,8 @@ const SoundboardMenu: FC<{
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const lastPlay = useRef(0);
+  const [queuedCount, setQueuedCount] = useState(0);
+  setQueued = setQueuedCount;
   const fileInput = useRef<HTMLInputElement | null>(null);
   // The file picker takes the focus, which the menu reads as a click
   // elsewhere; it is held open until the picker is done.
@@ -121,37 +199,21 @@ const SoundboardMenu: FC<{
     onOpenChange(o);
   };
 
-  const play = async (sound: Sound): Promise<void> => {
-    const now = Date.now();
-    if (now - lastPlay.current < COOLDOWN_MS) {
-      setPlayMessage("Slow down a little: one sound every 3 seconds.");
-      return;
-    }
-    lastPlay.current = now;
+  report = setPlayMessage;
+
+  const play = (sound: Sound): void => {
     setPlayMessage(null);
-    try {
-      let bytes = audioCache.get(sound.id);
-      if (!bytes) {
-        bytes = await (await api(client, `/sounds/${sound.id}`)).arrayBuffer();
-        audioCache.set(sound.id, bytes);
-      }
-      const result = await playIntoMicrophone(await decode(bytes), volume);
-      if (result === "muted") {
-        setPlayMessage("Unmute your microphone to play sounds.");
-        return;
-      }
-      if (result === "no-microphone") {
-        setPlayMessage("Your microphone isn't in the call, so sounds can't be sent.");
-        return;
-      }
-      // Let you hear it too.
-      const local = new Audio(URL.createObjectURL(new Blob([bytes])));
-      local.volume = volume;
-      local.onended = (): void => URL.revokeObjectURL(local.src);
-      void local.play().catch(() => {});
-    } catch (e) {
-      setPlayMessage(e instanceof Error ? e.message : String(e));
-    }
+    queue.push({ sound, client });
+    setQueued(queue.length + (playing ? 1 : 0));
+    void drain();
+  };
+
+  const stopAll = (): void => {
+    stopAllLocal();
+    sendSoundboardMessage({ type: "stop-all" }).catch((e: unknown) =>
+      console.warn("Couldn't tell the others to stop", e),
+    );
+    setPlayMessage("Stopped all sounds for everyone.");
   };
 
   const remove = async (sound: Sound): Promise<void> => {
@@ -239,7 +301,7 @@ const SoundboardMenu: FC<{
               label={`▶ ${sound.name}`}
               onSelect={(e) => {
                 e.preventDefault();
-                void play(sound);
+                play(sound);
               }}
             >
               {sound.canDelete && (
@@ -263,6 +325,20 @@ const SoundboardMenu: FC<{
           {playMessage && (
             <MenuItem as="div" hideChevron disabled label={playMessage} onSelect={(e) => e.preventDefault()} />
           )}
+          <MenuItem
+            as="div"
+            hideChevron
+            kind="critical"
+            label={
+              queuedCount > 0
+                ? `■ Stop all sounds for everyone (${queuedCount} in your queue)`
+                : "■ Stop all sounds for everyone"
+            }
+            onSelect={(e) => {
+              e.preventDefault();
+              stopAll();
+            }}
+          />
         </MenuScrollSection>
         <MenuScrollSection title="Volume (how loud others hear sounds)">
           <div
@@ -336,6 +412,17 @@ const SoundboardMenu: FC<{
 /** The Soundboard button for the top corner of the call. */
 export const SoundboardButton: FC<{ client: MatrixClient }> = ({ client }) => {
   const [open, setOpen] = useState(false);
+  // Anyone's "Stop all sounds" stops your sounds too, menu open or not.
+  useEffect(
+    () =>
+      onSoundboardMessage((message) => {
+        if ((message as { type?: string })?.type === "stop-all") {
+          stopAllLocal();
+          report("Someone stopped all sounds.");
+        }
+      }),
+    [],
+  );
   return (
     <SoundboardMenu
       client={client}

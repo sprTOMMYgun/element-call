@@ -11,6 +11,7 @@ import {
   LocalAudioTrack,
   LocalVideoTrack,
   type Room as LivekitRoom,
+  RoomEvent,
   Track,
   type TrackProcessor,
 } from "livekit-client";
@@ -21,7 +22,9 @@ const liveRooms = new Set<LivekitRoom>();
 /** Called by the Publisher: the room joins the set, and leaves it when the returned function runs. */
 export function registerLiveRoom(room: LivekitRoom): () => void {
   liveRooms.add(room);
+  const stopListening = listenForSoundboard(room);
   return (): void => {
+    stopListening();
     liveRooms.delete(room);
   };
 }
@@ -88,8 +91,8 @@ type ChannelProcessor = TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> 
   options: ChannelOptions;
   /** Where soundboard sounds are mixed into the microphone. */
   bus?: GainNode;
-  /** The Crunch effect (a bit-crusher) on everything sent. */
-  crusher?: WaveShaperNode;
+  /** The Crunch effects (bit-crushers): on what's sent, and on your own local copy. */
+  crushers?: WaveShaperNode[];
   context?: AudioContext;
 };
 
@@ -114,8 +117,47 @@ let mixerWanted = false;
 let lastOptions: ChannelOptions = { swap: false, left: true, right: true };
 
 /**
- * Swaps and/or silences a stereo microphone's channels, and mixes soundboard
- * sounds in, before sending. A mono microphone passes through unchanged.
+ * Builds: input -> [stereo: swap + left/right gains] -> crusher -> output.
+ * Returns the crusher so its curve can change live.
+ */
+function channelChain(
+  ctx: AudioContext,
+  input: AudioNode,
+  output: AudioNode,
+  stereo: boolean,
+  options: ChannelOptions,
+  nodes: AudioNode[],
+): WaveShaperNode {
+  const crusher = ctx.createWaveShaper();
+  crusher.curve = crushCurve(crunch);
+  crusher.connect(output);
+  if (stereo) {
+    const splitter = ctx.createChannelSplitter(2);
+    const merger = ctx.createChannelMerger(2);
+    // One gain per output channel: 1 sends it, 0 silences it.
+    const leftGain = ctx.createGain();
+    const rightGain = ctx.createGain();
+    leftGain.gain.value = options.left ? 1 : 0;
+    rightGain.gain.value = options.right ? 1 : 0;
+    input.connect(splitter);
+    splitter.connect(leftGain, options.swap ? 1 : 0);
+    splitter.connect(rightGain, options.swap ? 0 : 1);
+    leftGain.connect(merger, 0, 0);
+    rightGain.connect(merger, 0, 1);
+    merger.connect(crusher);
+    nodes.push(splitter, leftGain, rightGain, merger);
+  } else {
+    input.connect(crusher);
+  }
+  nodes.push(crusher);
+  return crusher;
+}
+
+/**
+ * The microphone processor: swaps and/or silences a stereo microphone's
+ * channels, mixes soundboard sounds in first (so those settings and Crunch
+ * apply to them too), and plays your own sounds back to you through the same
+ * effects, so you hear what everyone else hears.
  */
 function channelProcessor(options: ChannelOptions): ChannelProcessor {
   let nodes: AudioNode[] = [];
@@ -134,38 +176,30 @@ function channelProcessor(options: ChannelOptions): ChannelProcessor {
       );
       const out = audioContext.createMediaStreamDestination();
       out.channelCount = stereo ? 2 : 1;
-      // Sounds join the microphone first, so the channel switches and Crunch
-      // apply to them as well.
       const bus = audioContext.createGain();
+      // What's sent: microphone + sounds.
       const mix = audioContext.createGain();
       mix.channelCount = stereo ? 2 : 1;
       mix.channelCountMode = "explicit";
       source.connect(mix);
       bus.connect(mix);
-      const crusher = audioContext.createWaveShaper();
-      crusher.curve = crushCurve(crunch);
-      crusher.connect(out);
-      if (stereo) {
-        const splitter = audioContext.createChannelSplitter(2);
-        const merger = audioContext.createChannelMerger(2);
-        // One gain per output channel: 1 sends it, 0 silences it.
-        const leftGain = audioContext.createGain();
-        const rightGain = audioContext.createGain();
-        leftGain.gain.value = options.left ? 1 : 0;
-        rightGain.gain.value = options.right ? 1 : 0;
-        mix.connect(splitter);
-        splitter.connect(leftGain, options.swap ? 1 : 0);
-        splitter.connect(rightGain, options.swap ? 0 : 1);
-        leftGain.connect(merger, 0, 0);
-        rightGain.connect(merger, 0, 1);
-        merger.connect(crusher);
-        nodes.push(splitter, leftGain, rightGain, merger);
-      } else {
-        mix.connect(crusher);
-      }
-      nodes.push(source, bus, mix, crusher, out);
+      const sentCrusher = channelChain(audioContext, mix, out, stereo, options, nodes);
+      // Your own copy: the sounds only (not your voice), same effects.
+      const monitorIn = audioContext.createGain();
+      monitorIn.channelCount = stereo ? 2 : 1;
+      monitorIn.channelCountMode = "explicit";
+      bus.connect(monitorIn);
+      const monitorCrusher = channelChain(
+        audioContext,
+        monitorIn,
+        audioContext.destination,
+        stereo,
+        options,
+        nodes,
+      );
+      nodes.push(source, bus, mix, monitorIn, out);
       processor.bus = bus;
-      processor.crusher = crusher;
+      processor.crushers = [sentCrusher, monitorCrusher];
       processor.context = audioContext;
       processor.processedTrack = out.stream.getAudioTracks()[0];
       if (audioContext.state === "suspended") await audioContext.resume();
@@ -221,18 +255,29 @@ export async function setMicrophoneCrunch(amount: number): Promise<void> {
     )?.track;
     if (!(track instanceof LocalAudioTrack)) continue;
     const processor = track.getProcessor() as ChannelProcessor | undefined;
-    if (processor?.crusher) processor.crusher.curve = crushCurve(crunch);
+    processor?.crushers?.forEach((c) => {
+      c.curve = crushCurve(crunch);
+    });
   }
+}
+
+/** A sound being played into the microphone. */
+export interface PlayingSound {
+  /** Resolves when the sound has finished or been stopped. */
+  ended: Promise<void>;
+  /** Stops it at once. */
+  stop: () => void;
 }
 
 /**
  * Plays a sound into the microphone being sent, so everyone in the call hears
- * it, whatever app they use. Needs an unmuted microphone.
+ * it, whatever app they use; you hear it too, through the same effects.
+ * Needs an unmuted microphone.
  */
 export async function playIntoMicrophone(
   buffer: AudioBuffer,
   volume: number,
-): Promise<"played" | "muted" | "no-microphone"> {
+): Promise<PlayingSound | "muted" | "no-microphone"> {
   const mic = getLiveMicrophone();
   if (!mic) return "no-microphone";
   if (mic.isMuted) return "muted";
@@ -253,11 +298,73 @@ export async function playIntoMicrophone(
     gain.gain.value = volume;
     player.connect(gain);
     gain.connect(processor.bus);
-    player.onended = (): void => gain.disconnect();
+    const ended = new Promise<void>((resolve) => {
+      player.onended = (): void => {
+        gain.disconnect();
+        resolve();
+      };
+    });
     player.start();
-    return "played";
+    return {
+      ended,
+      stop: (): void => {
+        try {
+          player.stop();
+        } catch {
+          // already stopped
+        }
+      },
+    };
   }
   return "no-microphone";
+}
+
+/** Soundboard messages between everyone in the call, over LiveKit's data channel. */
+const SOUNDBOARD_TOPIC = "uk.panzermaus.soundboard";
+const soundboardListeners = new Set<(message: unknown) => void>();
+
+function listenForSoundboard(room: LivekitRoom): () => void {
+  // Stand-in rooms (in tests) may not emit events; nothing to listen to then.
+  if (typeof room.on !== "function") return (): void => {};
+  const onData = (
+    payload: Uint8Array,
+    _participant?: unknown,
+    _kind?: unknown,
+    topic?: string,
+  ): void => {
+    if (topic !== SOUNDBOARD_TOPIC) return;
+    try {
+      const message: unknown = JSON.parse(new TextDecoder().decode(payload));
+      soundboardListeners.forEach((l) => l(message));
+    } catch {
+      // not ours
+    }
+  };
+  room.on(RoomEvent.DataReceived, onData);
+  return (): void => {
+    room.off(RoomEvent.DataReceived, onData);
+  };
+}
+
+/** Calls `listener` with each soundboard message from others in the call. */
+export function onSoundboardMessage(
+  listener: (message: unknown) => void,
+): () => void {
+  soundboardListeners.add(listener);
+  return (): void => {
+    soundboardListeners.delete(listener);
+  };
+}
+
+/** Sends a soundboard message to everyone else in the call. */
+export async function sendSoundboardMessage(message: unknown): Promise<void> {
+  const data = new TextEncoder().encode(JSON.stringify(message));
+  for (const room of liveRooms) {
+    await room.localParticipant.publishData(data, {
+      reliable: true,
+      topic: SOUNDBOARD_TOPIC,
+    });
+  }
 }
 
 /** Quality to apply to tracks that are already being sent. */
