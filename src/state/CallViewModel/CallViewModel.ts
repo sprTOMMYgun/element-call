@@ -428,6 +428,10 @@ export interface CallViewModel {
    */
   layout$: Behavior<Layout>;
   /**
+   * Every screen share in the call (Panzermaus: for the Stream volume menu).
+   */
+  screenShares$: Behavior<ScreenShareViewModel[]>;
+  /**
    * The current generation of the tile store, exposed for debugging purposes.
    */
   tileStoreGeneration$: Behavior<number>;
@@ -1620,6 +1624,7 @@ export function createCallViewModel$(
       showLayoutSwitch$.pipe(map((show) => (show ? layoutSwitchVm : null))),
     ),
     layout$: layout$,
+    screenShares$: screenShares$,
     tileStoreGeneration$: tileStoreGeneration$,
     showSpotlightIndicators$: showSpotlightIndicators$,
     showSpeakingIndicators$: showSpeakingIndicators$,
