@@ -256,6 +256,11 @@ export const audioSendRightSetting = new Setting<boolean>(
   "audio-send-right",
   true,
 );
+// How loud soundboard sounds are mixed into your microphone (0–1).
+export const soundboardVolumeSetting = new Setting<number>(
+  "soundboard-volume",
+  0.7,
+);
 // Show the grey explanation notes in the Quality menu.
 export const qualityMenuHelpSetting = new Setting<boolean>(
   "quality-menu-help",

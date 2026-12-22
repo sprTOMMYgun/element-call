@@ -61,6 +61,7 @@ export {
   getLiveMicrophone,
   resumeLiveAudio,
   setMicrophoneChannels,
+  playIntoMicrophone,
   type ChannelOptions,
   type LiveMicrophone,
   type LiveQualityUpdate,

@@ -7,6 +7,8 @@ Please see LICENSE in the repository root for full details.
 
 /* Top-right corner of the call, above the tiles. */
 .overlay {
+  display: flex;
+  gap: var(--cpd-space-2x);
   position: absolute;
   inset-block-start: var(--cpd-space-3x);
   inset-inline-end: var(--cpd-space-3x);
@@ -71,4 +73,38 @@ Please see LICENSE in the repository root for full details.
 .meterNote {
   font: var(--cpd-font-body-sm-regular);
   color: var(--cpd-color-text-secondary);
+}
+
+/* Soundboard */
+.soundDelete {
+  border: none;
+  background: transparent;
+  color: var(--cpd-color-icon-secondary);
+  font: var(--cpd-font-body-md-regular);
+  cursor: pointer;
+  padding: var(--cpd-space-1x) var(--cpd-space-2x);
+  border-radius: var(--cpd-radius-pill-effect);
+}
+
+.soundDelete:hover {
+  color: var(--cpd-color-text-critical-primary);
+  background: var(--cpd-color-bg-subtle-secondary);
+}
+
+.uploadRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cpd-space-2x);
+  padding: var(--cpd-space-2x) var(--cpd-space-4x) var(--cpd-space-3x);
+  font: var(--cpd-font-body-sm-regular);
+  color: var(--cpd-color-text-primary);
+}
+
+.uploadName {
+  font: var(--cpd-font-body-md-regular);
+  color: var(--cpd-color-text-primary);
+  background: var(--cpd-color-bg-canvas-default);
+  border: 1px solid var(--cpd-color-border-interactive-primary);
+  border-radius: var(--cpd-space-2x);
+  padding: var(--cpd-space-2x) var(--cpd-space-3x);
 }

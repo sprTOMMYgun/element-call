@@ -86,9 +86,19 @@ const sameChannels = (a: ChannelOptions, b: ChannelOptions): boolean =>
 
 type ChannelProcessor = TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> & {
   options: ChannelOptions;
+  /** Where soundboard sounds are mixed into the microphone. */
+  bus?: GainNode;
+  context?: AudioContext;
 };
 
-/** Swaps and/or silences the microphone's channels before sending. */
+/** Once a sound has been played, the microphone keeps its mixer for the call. */
+let mixerWanted = false;
+let lastOptions: ChannelOptions = { swap: false, left: true, right: true };
+
+/**
+ * Swaps and/or silences a stereo microphone's channels, and mixes soundboard
+ * sounds in, before sending. A mono microphone passes through unchanged.
+ */
 function channelProcessor(options: ChannelOptions): ChannelProcessor {
   let nodes: AudioNode[] = [];
   const teardown = (): void => {
@@ -100,25 +110,35 @@ function channelProcessor(options: ChannelOptions): ChannelProcessor {
     options,
     init: async ({ track, audioContext }) => {
       teardown();
+      const stereo = (track.getSettings().channelCount ?? 1) >= 2;
       const source = audioContext.createMediaStreamSource(
         new MediaStream([track]),
       );
-      const splitter = audioContext.createChannelSplitter(2);
-      const merger = audioContext.createChannelMerger(2);
       const out = audioContext.createMediaStreamDestination();
-      out.channelCount = 2;
-      // One gain per output channel: 1 sends it, 0 silences it.
-      const leftGain = audioContext.createGain();
-      const rightGain = audioContext.createGain();
-      leftGain.gain.value = options.left ? 1 : 0;
-      rightGain.gain.value = options.right ? 1 : 0;
-      source.connect(splitter);
-      splitter.connect(leftGain, options.swap ? 1 : 0);
-      splitter.connect(rightGain, options.swap ? 0 : 1);
-      leftGain.connect(merger, 0, 0);
-      rightGain.connect(merger, 0, 1);
-      merger.connect(out);
-      nodes = [source, splitter, leftGain, rightGain, merger, out];
+      out.channelCount = stereo ? 2 : 1;
+      if (stereo) {
+        const splitter = audioContext.createChannelSplitter(2);
+        const merger = audioContext.createChannelMerger(2);
+        // One gain per output channel: 1 sends it, 0 silences it.
+        const leftGain = audioContext.createGain();
+        const rightGain = audioContext.createGain();
+        leftGain.gain.value = options.left ? 1 : 0;
+        rightGain.gain.value = options.right ? 1 : 0;
+        source.connect(splitter);
+        splitter.connect(leftGain, options.swap ? 1 : 0);
+        splitter.connect(rightGain, options.swap ? 0 : 1);
+        leftGain.connect(merger, 0, 0);
+        rightGain.connect(merger, 0, 1);
+        merger.connect(out);
+        nodes.push(splitter, leftGain, rightGain, merger);
+      } else {
+        source.connect(out);
+      }
+      const bus = audioContext.createGain();
+      bus.connect(out);
+      nodes.push(source, bus, out);
+      processor.bus = bus;
+      processor.context = audioContext;
       processor.processedTrack = out.stream.getAudioTracks()[0];
       if (audioContext.state === "suspended") await audioContext.resume();
     },
@@ -131,11 +151,12 @@ function channelProcessor(options: ChannelOptions): ChannelProcessor {
 /**
  * Applies channel options (swap, left on/off, right on/off) to the microphone
  * being sent. Safe to call repeatedly: does nothing when already as asked.
- * Only acts on a microphone really capturing two channels.
+ * Channel options only act on a microphone really capturing two channels.
  */
 export async function setMicrophoneChannels(
   options: ChannelOptions,
 ): Promise<void> {
+  lastOptions = options;
   for (const room of liveRooms) {
     const track = room.localParticipant.getTrackPublication(
       Track.Source.Microphone,
@@ -143,11 +164,11 @@ export async function setMicrophoneChannels(
     if (!(track instanceof LocalAudioTrack)) continue;
     const current = track.getProcessor() as ChannelProcessor | undefined;
     const active = current?.name === CHANNEL_TOOLS;
-    // A mono microphone would end up on one side only, or silent.
     const twoChannels =
       (track.mediaStreamTrack.getSettings().channelCount ?? 1) >= 2;
     const needed =
-      twoChannels && (options.swap || !options.left || !options.right);
+      mixerWanted ||
+      (twoChannels && (options.swap || !options.left || !options.right));
     if (needed && !(active && sameChannels(current.options, options))) {
       swapContext ??= new AudioContext({ latencyHint: "interactive" });
       await track.setAudioContext(swapContext);
@@ -156,6 +177,41 @@ export async function setMicrophoneChannels(
       await track.stopProcessor();
     }
   }
+}
+
+/**
+ * Plays a sound into the microphone being sent, so everyone in the call hears
+ * it, whatever app they use. Needs an unmuted microphone.
+ */
+export async function playIntoMicrophone(
+  buffer: AudioBuffer,
+  volume: number,
+): Promise<"played" | "muted" | "no-microphone"> {
+  const mic = getLiveMicrophone();
+  if (!mic) return "no-microphone";
+  if (mic.isMuted) return "muted";
+  mixerWanted = true;
+  await setMicrophoneChannels(lastOptions);
+  for (const room of liveRooms) {
+    const track = room.localParticipant.getTrackPublication(
+      Track.Source.Microphone,
+    )?.track;
+    if (!(track instanceof LocalAudioTrack)) continue;
+    const processor = track.getProcessor() as ChannelProcessor | undefined;
+    const ctx = processor?.context;
+    if (!processor?.bus || !ctx) continue;
+    if (ctx.state === "suspended") await ctx.resume();
+    const player = ctx.createBufferSource();
+    player.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    player.connect(gain);
+    gain.connect(processor.bus);
+    player.onended = (): void => gain.disconnect();
+    player.start();
+    return "played";
+  }
+  return "no-microphone";
 }
 
 /** Quality to apply to tracks that are already being sent. */

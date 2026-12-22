@@ -610,9 +610,11 @@ export const ScreenShareQualityMenu: FC<{
  * The same menu as a small button in the top corner of the call. Clients that
  * hide the call's own control bar and draw their own (like Cinny) still show it.
  */
-export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
-  sharing,
-}) => {
+export const ScreenShareQualityOverlay: FC<{
+  sharing: boolean;
+  /** Other buttons for the same corner (the Soundboard), shown first. */
+  before?: ReactNode;
+}> = ({ sharing, before }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const openMenu = (open: boolean): void => {
     // Opening the menu is a click, which lets the level meter's audio start.
@@ -628,6 +630,7 @@ export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
   }, []);
   return (
     <div className={ownStyles.overlay}>
+      {before}
       <QualityMenu
         open={menuOpen}
         onOpenChange={openMenu}

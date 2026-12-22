@@ -16,10 +16,11 @@ the official release.
 | src/components/ScreenShareQualityMenu.module.css (new) | Position of that button, and the bitrate slider |
 | src/config/effectiveMediaQuality.ts (new) | config.json's media quality with this browser's microphone choices on top |
 | src/settings/settings.ts | Two per-browser settings: microphone bitrate and stereo (null = config.json decides) |
-| sdk/src/media-backend/livekit/liveQuality.ts (new) | A LiveKit audio processor that swaps the microphone's left and right channels (for upside-down stereo mics) and can silence either channel. Changes the running screen share (resolution, frame rate, bitrate) and microphone (bitrate; processing switches via a quick mic restart) without rejoining |
+| sdk/src/media-backend/livekit/liveQuality.ts (new) | A LiveKit audio processor that swaps the microphone's left and right channels (for upside-down stereo mics) and can silence either channel; it also mixes soundboard sounds into the microphone (playIntoMicrophone). Changes the running screen share (resolution, frame rate, bitrate) and microphone (bitrate; processing switches via a quick mic restart) without rejoining |
 | sdk/src/media-backend/livekit/Publisher.ts | Registers its room for those live changes |
 | sdk/index.ts | Exports applyLiveQuality, getLiveMicrophone and setMicrophoneChannelSwap |
 | src/audio/inputSensitivity.ts (new) | Discord-style input sensitivity (noise gate): only sends the mic while it is louder than a threshold, with a short hold; never touches a muted mic |
+| src/components/Soundboard.tsx (new) | A Soundboard button next to Quality: play shared sounds into your microphone (so everyone hears them, whatever app they use), upload (5 s / 1 MB) and delete your own. Talks to a small storage service at /api/soundboard, proving who you are with a Matrix OpenID token |
 | src/useLocalMedia.ts | Uses the effective media quality (with the microphone choices) |
 | src/components/ScreenShareQualityMenu.tsx (new) | A "Quality" button in the top corner of the call (microphone bitrate slider 8–510 kbps, stereo/mono, echo cancellation, noise suppression, automatic gain control; screen share resolution, frame rate, codec) (visible even when the host app, like Cinny, hides the control bar), and a ⌄ menu next to the screen share button: resolution, frame rate and codec. Writes the same settings as Settings → Developer → Advanced screen share; "Server default" follows config.json |
 | src/components/CallFooter.tsx | Uses that menu in place of the plain screen share button |
