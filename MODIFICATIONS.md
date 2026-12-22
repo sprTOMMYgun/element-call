@@ -39,14 +39,3 @@ Example `config.json`:
 
 Note: browsers only capture stereo from a microphone when echo cancellation is turned off
 (Settings → Developer → audio processing).
-
-## Stream volume (22 Dec 2026)
-
-- `src/components/StreamVolume.tsx`: a "Stream volume" button in the in-call
-  overlay, shown only while someone else's screen share carries audio. One
-  slider and a mute item per stream, driving the screen share's existing
-  volume controls (the same ones as Element Call's hover-only button on the
-  stream). Each person's stream volume is remembered in the browser
-  (localStorage `panzermaus-stream-volume:<user id>`).
-- `src/state/CallViewModel/CallViewModel.ts`: exposes `screenShares$`.
-- `src/room/InCallView.tsx`: places the button before Soundboard.
