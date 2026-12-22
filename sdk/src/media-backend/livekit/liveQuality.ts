@@ -24,6 +24,23 @@ export function registerLiveRoom(room: LivekitRoom): () => void {
   };
 }
 
+/** The microphone being sent, as the input sensitivity gate needs it. */
+export interface LiveMicrophone {
+  readonly mediaStreamTrack: MediaStreamTrack;
+  readonly isMuted: boolean;
+}
+
+/** The microphone track being sent now, if any. */
+export function getLiveMicrophone(): LiveMicrophone | undefined {
+  for (const room of liveRooms) {
+    const track = room.localParticipant.getTrackPublication(
+      Track.Source.Microphone,
+    )?.track;
+    if (track instanceof LocalAudioTrack) return track;
+  }
+  return undefined;
+}
+
 /** Quality to apply to tracks that are already being sent. */
 export interface LiveQualityUpdate {
   screenShare?: {

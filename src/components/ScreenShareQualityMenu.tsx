@@ -11,6 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
   useCallback,
+  useEffect,
   useState,
 } from "react";
 import {
@@ -36,6 +37,7 @@ import { Config } from "../config/Config";
 import {
   audioBitrateSetting,
   audioStereoSetting,
+  inputSensitivitySetting,
   autoGainControlSetting,
   echoCancellationSetting,
   noiseSuppressionSetting,
@@ -50,6 +52,11 @@ import {
 import { useRootElement } from "../RootElementContext";
 import { Slider } from "../Slider";
 import { serverAudio } from "../config/effectiveMediaQuality";
+import {
+  currentInputLevel,
+  MIN_LEVEL,
+  startInputSensitivity,
+} from "../audio/inputSensitivity";
 
 const RESOLUTIONS: { id: string; label: string }[] = [
   { id: "3840x2160", label: "4K (2160p)" },
@@ -192,6 +199,73 @@ function nearestStep(bitrate: number): number {
 
 const kbps = (b: number): string => `${Math.round(b / 1000)} kbps`;
 
+const DEFAULT_SENSITIVITY = -50;
+
+/** Discord-style input sensitivity: a switch, the live level and the threshold. */
+const InputSensitivity: FC = () => {
+  const [threshold] = useSetting(inputSensitivitySetting);
+  const [level, setLevel] = useState(MIN_LEVEL);
+  useEffect(() => {
+    if (threshold === null) return;
+    const timer = setInterval(() => setLevel(currentInputLevel()), 50);
+    return (): void => clearInterval(timer);
+  }, [threshold]);
+
+  const percent = (db: number): number =>
+    Math.round(((db - MIN_LEVEL) / -MIN_LEVEL) * 100);
+
+  return (
+    <>
+      <ToggleMenuItem
+        label="Input sensitivity"
+        checked={threshold !== null}
+        onSelect={(e) => {
+          e.preventDefault();
+          inputSensitivitySetting.setValue(
+            threshold === null ? DEFAULT_SENSITIVITY : null,
+          );
+        }}
+      />
+      {threshold !== null && (
+        <div
+          className={ownStyles.sliderRow}
+          onKeyDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className={ownStyles.sliderLabel}>
+            <span>Send when louder than</span>
+            <span>{threshold} dB</span>
+          </div>
+          <div
+            className={ownStyles.meter}
+            style={{
+              ["--threshold" as string]: `${percent(threshold)}%`,
+            }}
+            aria-hidden
+          >
+            <div
+              className={classNames(ownStyles.meterLevel, {
+                [ownStyles.meterOpen]: level >= threshold,
+              })}
+              style={{ width: `${percent(level)}%` }}
+            />
+            <div className={ownStyles.meterMark} />
+          </div>
+          <Slider
+            label="Input sensitivity"
+            value={threshold}
+            min={MIN_LEVEL}
+            max={0}
+            step={1}
+            onValueChange={(v) => inputSensitivitySetting.setValue(v)}
+            tooltipFormatter={(v) => `${v} dB`}
+          />
+        </div>
+      )}
+    </>
+  );
+};
+
 /**
  * Microphone choices: bitrate, stereo or mono, and the three processing
  * switches from Settings → Developer. Read when joining a call.
@@ -300,6 +374,7 @@ const MicrophoneSection: FC = () => {
       {toggle("Echo cancellation", echo, setEcho)}
       {toggle("Noise suppression", noise, setNoise)}
       {toggle("Automatic gain control", gain, setGain)}
+      <InputSensitivity />
       {stereo && echo && (
         <MenuItem
           as="div"
@@ -452,6 +527,8 @@ export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
   sharing,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  // Input sensitivity runs for as long as the call view is shown.
+  useEffect(() => startInputSensitivity(), []);
   return (
     <div className={ownStyles.overlay}>
       <QualityMenu

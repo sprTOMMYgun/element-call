@@ -58,6 +58,8 @@ export * from "./src/media-api";
 export * from "./src/media-backend/api";
 export {
   applyLiveQuality,
+  getLiveMicrophone,
+  type LiveMicrophone,
   type LiveQualityUpdate,
 } from "./src/media-backend/livekit/liveQuality";
 export { trackBySource$, type TrackOfSource } from "./src/utils/tracks";

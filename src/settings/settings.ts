@@ -245,6 +245,11 @@ export const audioStereoSetting = new Setting<boolean | null>(
   "audio-stereo",
   null,
 );
+// Input sensitivity threshold in dBFS; null = off (always send).
+export const inputSensitivitySetting = new Setting<number | null>(
+  "input-sensitivity",
+  null,
+);
 
 /**
  * Seed setting defaults from config.json's media_quality section.

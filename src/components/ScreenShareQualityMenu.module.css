@@ -38,3 +38,32 @@ Please see LICENSE in the repository root for full details.
   font: var(--cpd-font-body-md-regular);
   color: var(--cpd-color-text-primary);
 }
+
+/* Input sensitivity meter: live level, yellow below the threshold, green above. */
+.meter {
+  position: relative;
+  block-size: var(--cpd-space-2x);
+  border-radius: var(--cpd-radius-pill-effect);
+  background: var(--cpd-color-bg-subtle-primary);
+  overflow: hidden;
+}
+
+.meterLevel {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: #f0b232;
+  transition: width 50ms linear;
+}
+
+.meterOpen {
+  background: #23a55a;
+}
+
+.meterMark {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--threshold);
+  inline-size: 2px;
+  background: var(--cpd-color-text-primary);
+}
