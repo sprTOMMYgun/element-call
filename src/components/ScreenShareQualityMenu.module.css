@@ -1,0 +1,25 @@
+/*
+Copyright 2026 Panzermaus modification of Element Call.
+
+SPDX-License-Identifier: AGPL-3.0-only
+Please see LICENSE in the repository root for full details.
+*/
+
+/* Top-right corner of the call, above the tiles. */
+.overlay {
+  position: absolute;
+  inset-block-start: var(--cpd-space-3x);
+  inset-inline-end: var(--cpd-space-3x);
+  z-index: 10;
+}
+
+.overlayButton {
+  opacity: 0.85;
+  backdrop-filter: blur(8px);
+}
+
+.overlayButton:hover,
+.overlayButton:focus-visible,
+.overlayButton[data-state="open"] {
+  opacity: 1;
+}

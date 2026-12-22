@@ -12,8 +12,9 @@ the official release.
 | sdk/src/config.ts | New options `media_quality.audio` (`max_bitrate`, `stereo`, `dtx`) and `media_quality.simulcast` |
 | sdk/src/media-backend/livekit/livekitOptions.ts | Uses those options for the audio preset, stereo, DTX and simulcast |
 | sdk/src/media-api.ts | Microphone capture settings can include `channelCount` |
-| src/room/InCallView.tsx | Captures the microphone in stereo when `media_quality.audio.stereo` is on |
-| src/components/ScreenShareQualityMenu.tsx (new) | A ⌄ menu next to the screen share button: resolution, frame rate and codec. Writes the same settings as Settings → Developer → Advanced screen share; "Server default" follows config.json |
+| src/room/InCallView.tsx | Captures the microphone in stereo when `media_quality.audio.stereo` is on; shows the "Share quality" button in the top corner of the call |
+| src/components/ScreenShareQualityMenu.module.css (new) | Position of that button |
+| src/components/ScreenShareQualityMenu.tsx (new) | A "Share quality" button in the top corner of the call (visible even when the host app, like Cinny, hides the control bar), and a ⌄ menu next to the screen share button: resolution, frame rate and codec. Writes the same settings as Settings → Developer → Advanced screen share; "Server default" follows config.json |
 | src/components/CallFooter.tsx | Uses that menu in place of the plain screen share button |
 | src/settings/PreferencesSettingsTab.tsx | Shows a link to this source code when built with `VITE_SOURCE_URL` |
 

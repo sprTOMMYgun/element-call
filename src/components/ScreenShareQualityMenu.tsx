@@ -6,7 +6,13 @@ Please see LICENSE in the repository root for full details.
 */
 // Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
-import { type FC, type ReactElement, useCallback, useState } from "react";
+import {
+  type FC,
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useState,
+} from "react";
 import {
   Button,
   Menu,
@@ -22,6 +28,7 @@ import {
 import classNames from "classnames";
 
 import styles from "./MediaMuteAndSwitchButton.module.css";
+import ownStyles from "./ScreenShareQualityMenu.module.css";
 import { ShareScreenButton } from "../button";
 import { Config } from "../config/Config";
 import {
@@ -84,26 +91,18 @@ interface Picks {
 }
 
 /**
- * A menu next to the screen share button for resolution, frame rate and codec.
- * It writes the same settings as Settings → Developer → Advanced screen share,
- * so the two always agree; "Server default" means "whatever config.json says".
- * Choices apply from the next screen share.
+ * The choices, read from and written to the same settings as Settings →
+ * Developer → Advanced screen share, so the two always agree. "Server default"
+ * means "whatever config.json says"; all three on it switches the advanced
+ * settings off.
  */
-export const ScreenShareQualityMenu: FC<{
-  enabled: boolean;
-  size: "md" | "lg";
-  onClick: () => void;
-  className?: string;
-}> = ({ enabled, size, onClick, className }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const rootElement = useRootElement();
+function useQualityPicks(): [Picks, (field: keyof Picks, value: string) => void] {
   const [advanced] = useSetting(advancedScreenShare);
   const [resolution] = useSetting(screenShareResolution);
   const [framerate] = useSetting(screenShareFramerate);
   const [codec] = useSetting(screenShareCodec);
 
   const defaults = serverDefaults();
-  // Shown as picked only where the developer settings differ from the server's.
   const picks: Picks = {
     resolution:
       advanced && resolution !== defaults.resolution ? resolution : DEFAULT,
@@ -139,6 +138,18 @@ export const ScreenShareQualityMenu: FC<{
     },
     [picks],
   );
+  return [picks, pick];
+}
+
+/** The menu itself, around whatever trigger it is given. */
+const QualityMenu: FC<{
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  sharing: boolean;
+  trigger: ReactNode;
+}> = ({ open, onOpenChange, sharing, trigger }) => {
+  const rootElement = useRootElement();
+  const [picks, pick] = useQualityPicks();
 
   const items = (
     field: keyof Picks,
@@ -165,6 +176,53 @@ export const ScreenShareQualityMenu: FC<{
     ));
 
   return (
+    <Menu
+      className={styles.menu}
+      title="Screen share quality"
+      showTitle={false}
+      open={open}
+      onOpenChange={onOpenChange}
+      side="bottom"
+      align="end"
+      collisionBoundary={rootElement}
+      collisionPadding={16}
+      trigger={trigger as ReactElement}
+    >
+      <MenuScrollArea>
+        <MenuScrollSection title="Resolution">
+          {items("resolution", RESOLUTIONS)}
+        </MenuScrollSection>
+        <MenuScrollSection title="Frame rate">
+          {items("framerate", FRAMERATES)}
+        </MenuScrollSection>
+        <MenuScrollSection title="Codec">
+          {items("codec", CODECS)}
+        </MenuScrollSection>
+        <MenuItem
+          as="div"
+          hideChevron
+          disabled
+          label={
+            sharing
+              ? "Applies the next time you start sharing."
+              : "Applies when you start sharing."
+          }
+          onSelect={(e) => e.preventDefault()}
+        />
+      </MenuScrollArea>
+    </Menu>
+  );
+};
+
+/** The screen share button with a ⌄ menu beside it, for the call's own control bar. */
+export const ScreenShareQualityMenu: FC<{
+  enabled: boolean;
+  size: "md" | "lg";
+  onClick: () => void;
+  className?: string;
+}> = ({ enabled, size, onClick, className }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
     <div
       className={classNames(styles.container, className, {
         [styles.containerOpen]: menuOpen,
@@ -176,15 +234,10 @@ export const ScreenShareQualityMenu: FC<{
         onClick={onClick}
         data-testid="incall_screenshare"
       />
-      <Menu
-        className={styles.menu}
-        title="Screen share quality"
-        showTitle={false}
+      <QualityMenu
         open={menuOpen}
         onOpenChange={setMenuOpen}
-        side="top"
-        collisionBoundary={rootElement}
-        collisionPadding={16}
+        sharing={enabled}
         trigger={
           <Button
             iconOnly
@@ -197,30 +250,37 @@ export const ScreenShareQualityMenu: FC<{
             aria-label="Screen share quality"
           />
         }
-      >
-        <MenuScrollArea>
-          <MenuScrollSection title="Resolution">
-            {items("resolution", RESOLUTIONS)}
-          </MenuScrollSection>
-          <MenuScrollSection title="Frame rate">
-            {items("framerate", FRAMERATES)}
-          </MenuScrollSection>
-          <MenuScrollSection title="Codec">
-            {items("codec", CODECS)}
-          </MenuScrollSection>
-          <MenuItem
-            as="div"
-            hideChevron
-            disabled
-            label={
-              enabled
-                ? "Applies the next time you start sharing."
-                : "Applies when you start sharing."
-            }
-            onSelect={(e) => e.preventDefault()}
-          />
-        </MenuScrollArea>
-      </Menu>
+      />
+    </div>
+  );
+};
+
+/**
+ * The same menu as a small button in the top corner of the call. Clients that
+ * hide the call's own control bar and draw their own (like Cinny) still show it.
+ */
+export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
+  sharing,
+}) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <div className={ownStyles.overlay}>
+      <QualityMenu
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        sharing={sharing}
+        trigger={
+          <Button
+            kind="secondary"
+            size="md"
+            Icon={menuOpen ? ChevronUpIcon : ChevronDownIcon}
+            className={ownStyles.overlayButton}
+            data-testid="screenshare_quality_overlay"
+          >
+            Share quality
+          </Button>
+        }
+      />
     </div>
   );
 };

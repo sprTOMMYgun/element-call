@@ -95,6 +95,7 @@ import {
   screenShareResolution,
 } from "../settings/settings";
 import { Config } from "../config/Config";
+import { ScreenShareQualityOverlay } from "../components/ScreenShareQualityMenu";
 import { createSentCallNotification$ } from "../state/CallViewModel/CallNotificationLifecycle.ts";
 import { ReactionsReader } from "../reactions/ReactionsReader";
 import { MemberAudioRenderer } from "../tracks/MemberAudioRenderer.tsx";
@@ -594,6 +595,7 @@ export const InCallView: FC<InCallViewProps> = ({
   }, [gridBounds$]);
 
   const showFooter = useBehavior(footerVm.showFooter$);
+  const sharingForQualityMenu = useBehavior(footerVm.sharingScreen$);
   const renderContent = (): JSX.Element => {
     if (layout.type === "pip") {
       return (
@@ -725,6 +727,7 @@ export const InCallView: FC<InCallViewProps> = ({
       {reconnectingToast}
       {screenShareToast}
       {earpieceOverlay}
+      <ScreenShareQualityOverlay sharing={sharingForQualityMenu ?? false} />
       <ReactionsOverlay vm={vm} />
       {footer}
       {showModals && (
