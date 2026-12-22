@@ -16,6 +16,9 @@ the official release.
 | src/components/ScreenShareQualityMenu.module.css (new) | Position of that button, and the bitrate slider |
 | src/config/effectiveMediaQuality.ts (new) | config.json's media quality with this browser's microphone choices on top |
 | src/settings/settings.ts | Two per-browser settings: microphone bitrate and stereo (null = config.json decides) |
+| sdk/src/media-backend/livekit/liveQuality.ts (new) | Changes the running screen share (resolution, frame rate, bitrate) and microphone (bitrate; processing switches via a quick mic restart) without rejoining |
+| sdk/src/media-backend/livekit/Publisher.ts | Registers its room for those live changes |
+| sdk/index.ts | Exports applyLiveQuality |
 | src/useLocalMedia.ts | Uses the effective media quality (with the microphone choices) |
 | src/components/ScreenShareQualityMenu.tsx (new) | A "Quality" button in the top corner of the call (microphone bitrate slider 8–510 kbps, stereo/mono, echo cancellation, noise suppression, automatic gain control; screen share resolution, frame rate, codec) (visible even when the host app, like Cinny, hides the control bar), and a ⌄ menu next to the screen share button: resolution, frame rate and codec. Writes the same settings as Settings → Developer → Advanced screen share; "Server default" follows config.json |
 | src/components/CallFooter.tsx | Uses that menu in place of the plain screen share button |

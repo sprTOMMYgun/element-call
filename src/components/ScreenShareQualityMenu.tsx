@@ -27,6 +27,7 @@ import {
   ChevronUpIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 import classNames from "classnames";
+import { applyLiveQuality } from "@element-hq/matrixrtc-sdk";
 
 import styles from "./MediaMuteAndSwitchButton.module.css";
 import ownStyles from "./ScreenShareQualityMenu.module.css";
@@ -140,6 +141,21 @@ function useQualityPicks(): [
       screenShareFramerate.setValue(Number(next.framerate));
       screenShareCodec.setValue(next.codec as VideoCodec);
       advancedScreenShare.setValue(!allDefault);
+      // Resolution and frame rate also change on a share already running;
+      // the codec can only change when a share starts.
+      if (field !== "codec") {
+        const [width, height] = next.resolution.split("x").map(Number);
+        applyLiveQuality({
+          screenShare: {
+            width,
+            height,
+            frameRate: Number(next.framerate),
+            maxBitrate: allDefault ? d.bitrate : screenShareBitrate.getValue(),
+          },
+        }).catch((e: unknown) =>
+          console.warn("Couldn't change the running screen share", e),
+        );
+      }
     },
     [picks],
   );
@@ -201,6 +217,9 @@ const MicrophoneSection: FC = () => {
     audioBitrateSetting.setValue(
       value === BITRATES[nearestStep(server.bitrate)] ? null : value,
     );
+    applyLiveQuality({ microphone: { maxBitrate: value } }).catch(
+      (e: unknown) => console.warn("Couldn't change the microphone bitrate", e),
+    );
   };
   const setStereo = (value: boolean): void =>
     audioStereoSetting.setValue(value === server.stereo ? null : value);
@@ -217,6 +236,18 @@ const MicrophoneSection: FC = () => {
       onSelect={(e) => {
         e.preventDefault();
         set(!checked);
+        applyLiveQuality({
+          microphone: {
+            processing: {
+              echoCancellation: echoCancellationSetting.getValue(),
+              noiseSuppression: noiseSuppressionSetting.getValue(),
+              autoGainControl: autoGainControlSetting.getValue(),
+              ...(stereo && { channelCount: 2 }),
+            },
+          },
+        }).catch((e: unknown) =>
+          console.warn("Couldn't restart the microphone", e),
+        );
       }}
     />
   );
@@ -282,7 +313,7 @@ const MicrophoneSection: FC = () => {
         as="div"
         hideChevron
         disabled
-        label="Microphone changes apply the next time you join a call."
+        label="Bitrate and switches apply straight away (switches briefly restart your mic). Stereo/Mono applies the next time you join."
         onSelect={(e) => e.preventDefault()}
       />
     </MenuScrollSection>
@@ -362,8 +393,8 @@ const QualityMenu: FC<{
           disabled
           label={
             sharing
-              ? "Screen share changes apply the next time you start sharing."
-              : "Screen share changes apply when you start sharing."
+              ? "Resolution and frame rate apply straight away. Codec applies the next time you start sharing."
+              : "Screen share choices apply when you start sharing."
           }
           onSelect={(e) => e.preventDefault()}
         />

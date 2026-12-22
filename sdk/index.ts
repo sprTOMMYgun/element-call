@@ -4,6 +4,7 @@ Copyright 2026 Element Creations Ltd.
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 /**
  * EXPERIMENTAL
@@ -55,6 +56,10 @@ export {
 export * from "./src/api";
 export * from "./src/media-api";
 export * from "./src/media-backend/api";
+export {
+  applyLiveQuality,
+  type LiveQualityUpdate,
+} from "./src/media-backend/livekit/liveQuality";
 export { trackBySource$, type TrackOfSource } from "./src/utils/tracks";
 export { createRTCSlot } from "./src/RTCSlot";
 export {

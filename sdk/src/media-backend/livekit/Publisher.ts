@@ -4,6 +4,7 @@ Copyright 2026 Element Creations Ltd.
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 import {
   LocalAudioTrack,
@@ -23,6 +24,7 @@ import {
 } from "../../media-api";
 import { livekitSources, mediaSources } from "./LivekitMediaTrack";
 import { toLivekitProcessor } from "./videoProcessor";
+import { registerLiveRoom } from "./liveQuality";
 import {
   audioCaptureOptions,
   screenShareCaptureOptions,
@@ -56,6 +58,8 @@ export class Publisher {
   /** Whether the initial requests have been published; `publish` is immediate from then on. */
   public started = false;
   private readonly room: LivekitRoom;
+  /** Takes the room out of the set the Quality menu adjusts live. */
+  private readonly unregisterLiveRoom: () => void;
 
   /** A lobby's tracks, taken over at `start`; each leaves the map as it is published. */
   private captured: HandedOverTracks = new Map();
@@ -72,6 +76,7 @@ export class Publisher {
     private readonly media?: LocalMedia,
   ) {
     this.room = room;
+    this.unregisterLiveRoom = registerLiveRoom(room);
     room.setE2EEEnabled(room.options.e2ee !== undefined)?.catch((e: Error) => {
       this.logger.error("Failed to enable E2EE on the room", e);
     });
@@ -83,6 +88,7 @@ export class Publisher {
   }
 
   public async destroy(): Promise<void> {
+    this.unregisterLiveRoom();
     this.room.localParticipant.off(
       ParticipantEvent.LocalTrackPublished,
       this.onLocalTrackPublished,
