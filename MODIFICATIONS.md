@@ -12,7 +12,7 @@ the official release.
 | sdk/src/config.ts | New options `media_quality.audio` (`max_bitrate`, `stereo`, `dtx`) and `media_quality.simulcast` |
 | sdk/src/media-backend/livekit/livekitOptions.ts | Uses those options for the audio preset, stereo, DTX and simulcast |
 | sdk/src/media-api.ts | Microphone capture settings can include `channelCount` |
-| src/room/InCallView.tsx | Captures the microphone in stereo when `media_quality.audio.stereo` is on; shows the "Share quality" button in the top corner of the call |
+| src/room/InCallView.tsx | Captures the microphone in stereo when `media_quality.audio.stereo` is on; shows the Quality button in the top corner of the call; reads the screen share settings each time a share starts (officially they're read once, when joining) |
 | src/components/ScreenShareQualityMenu.module.css (new) | Position of that button, and the bitrate slider |
 | src/config/effectiveMediaQuality.ts (new) | config.json's media quality with this browser's microphone choices on top |
 | src/settings/settings.ts | Two per-browser settings: microphone bitrate and stereo (null = config.json decides) |

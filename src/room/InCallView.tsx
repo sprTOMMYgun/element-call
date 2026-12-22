@@ -167,6 +167,13 @@ export const ActiveCall: FC<ActiveCallProps> = (props) => {
       urlParams;
 
     const capture = captureSettings();
+    // Read the screen share settings again each time a share starts, so the
+    // Quality menu's choices apply from the next share rather than the next
+    // join (Panzermaus modification).
+    Object.defineProperty(capture, "screenShare", {
+      get: () => captureSettings().screenShare,
+      enumerable: true,
+    });
     const slot = createRTCSlot(
       scope,
       props.client,
