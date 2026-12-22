@@ -108,3 +108,8 @@ Please see LICENSE in the repository root for full details.
   border-radius: var(--cpd-space-2x);
   padding: var(--cpd-space-2x) var(--cpd-space-3x);
 }
+
+.uploadMessage {
+  font: var(--cpd-font-body-sm-semibold);
+  color: var(--cpd-color-text-primary);
+}

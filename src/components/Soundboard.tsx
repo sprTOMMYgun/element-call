@@ -30,7 +30,8 @@ import { primeInputMeter } from "../audio/inputSensitivity";
 
 const API = "/api/soundboard";
 const MAX_BYTES = 1024 * 1024;
-const MAX_SECONDS = 5;
+// Like Discord: "5 second" clips often run a little over (MP3 padding).
+const MAX_SECONDS = 5.2;
 const MAX_NAME = 32;
 const COOLDOWN_MS = 3000;
 
@@ -90,26 +91,31 @@ const SoundboardMenu: FC<{
   const rootElement = useRootElement();
   const [sounds, setSounds] = useState<Sound[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [playMessage, setPlayMessage] = useState<string | null>(null);
   const [volume, setVolume] = useSetting(soundboardVolumeSetting);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const lastPlay = useRef(0);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  // The file picker takes the focus, which the menu reads as a click
+  // elsewhere; it is held open until the picker is done.
+  const choosingFile = useRef(false);
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
       const r = await api(client, "/sounds");
       setSounds((await r.json()) as Sound[]);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setPlayMessage(e instanceof Error ? e.message : String(e));
     }
   }, [client]);
 
   const changeOpen = (o: boolean): void => {
+    if (!o && choosingFile.current) return;
     if (o) {
       primeInputMeter();
-      setMessage(null);
+      setPlayMessage(null);
       void refresh();
     }
     onOpenChange(o);
@@ -118,11 +124,11 @@ const SoundboardMenu: FC<{
   const play = async (sound: Sound): Promise<void> => {
     const now = Date.now();
     if (now - lastPlay.current < COOLDOWN_MS) {
-      setMessage("Slow down a little: one sound every 3 seconds.");
+      setPlayMessage("Slow down a little: one sound every 3 seconds.");
       return;
     }
     lastPlay.current = now;
-    setMessage(null);
+    setPlayMessage(null);
     try {
       let bytes = audioCache.get(sound.id);
       if (!bytes) {
@@ -131,11 +137,11 @@ const SoundboardMenu: FC<{
       }
       const result = await playIntoMicrophone(await decode(bytes), volume);
       if (result === "muted") {
-        setMessage("Unmute your microphone to play sounds.");
+        setPlayMessage("Unmute your microphone to play sounds.");
         return;
       }
       if (result === "no-microphone") {
-        setMessage("Your microphone isn't in the call, so sounds can't be sent.");
+        setPlayMessage("Your microphone isn't in the call, so sounds can't be sent.");
         return;
       }
       // Let you hear it too.
@@ -144,7 +150,7 @@ const SoundboardMenu: FC<{
       local.onended = (): void => URL.revokeObjectURL(local.src);
       void local.play().catch(() => {});
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setPlayMessage(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -155,7 +161,7 @@ const SoundboardMenu: FC<{
       audioCache.delete(sound.id);
       await refresh();
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setPlayMessage(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -164,13 +170,15 @@ const SoundboardMenu: FC<{
     setMessage(null);
     if (!f) return;
     if (f.size > MAX_BYTES) {
-      setMessage("That file is over 1 MB.");
+      setMessage(`That file is ${(f.size / 1024 / 1024).toFixed(2)} MB; the limit is 1 MB.`);
       return;
     }
     try {
       const audio = await decode(await f.arrayBuffer());
-      if (audio.duration > MAX_SECONDS + 0.05) {
-        setMessage(`That sound is ${audio.duration.toFixed(1)} s long; the limit is ${MAX_SECONDS} s.`);
+      if (audio.duration > MAX_SECONDS) {
+        setMessage(
+          `That sound is ${audio.duration.toFixed(2)} s long; the limit is ${MAX_SECONDS} s. Trim it a little and try again.`,
+        );
         return;
       }
     } catch {
@@ -252,10 +260,10 @@ const SoundboardMenu: FC<{
               )}
             </MenuItem>
           ))}
+          {playMessage && (
+            <MenuItem as="div" hideChevron disabled label={playMessage} onSelect={(e) => e.preventDefault()} />
+          )}
         </MenuScrollSection>
-        {message && (
-          <MenuItem as="div" hideChevron disabled label={message} onSelect={(e) => e.preventDefault()} />
-        )}
         <MenuScrollSection title="Volume (how loud others hear sounds)">
           <div
             className={styles.sliderRow}
@@ -272,17 +280,30 @@ const SoundboardMenu: FC<{
             />
           </div>
         </MenuScrollSection>
-        <MenuScrollSection title="Upload a sound (5 s, 1 MB max)">
+        <MenuScrollSection title="Upload a sound (5 seconds, 1 MB max)">
           <div
             className={styles.uploadRow}
             onKeyDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
           >
             <input
-              ref={fileInput}
+              ref={(input) => {
+                fileInput.current = input;
+                if (!input) return;
+                // Closing the picker without choosing fires "cancel", not "change".
+                input.oncancel = (): void => {
+                  choosingFile.current = false;
+                };
+              }}
               type="file"
               accept="audio/*"
-              onChange={(e) => void choose(e.target.files?.[0])}
+              onClick={() => {
+                choosingFile.current = true;
+              }}
+              onChange={(e) => {
+                choosingFile.current = false;
+                void choose(e.target.files?.[0]);
+              }}
             />
             {file && (
               <>
@@ -304,6 +325,7 @@ const SoundboardMenu: FC<{
                 </Button>
               </>
             )}
+            {message && <span className={styles.uploadMessage}>{message}</span>}
           </div>
         </MenuScrollSection>
       </MenuScrollArea>
