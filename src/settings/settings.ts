@@ -4,6 +4,7 @@ Copyright 2024 New Vector Ltd.
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 import { logger } from "matrix-js-sdk/lib/logger";
 import { BehaviorSubject } from "rxjs";
@@ -233,6 +234,16 @@ export const noiseSuppressionSetting = new Setting<boolean>(
 export const autoGainControlSetting = new Setting<boolean>(
   "auto-gain-control",
   true,
+);
+
+// This browser's microphone choices from the Quality menu; null = config.json decides.
+export const audioBitrateSetting = new Setting<number | null>(
+  "audio-bitrate",
+  null,
+);
+export const audioStereoSetting = new Setting<boolean | null>(
+  "audio-stereo",
+  null,
 );
 
 /**

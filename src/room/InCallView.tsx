@@ -96,6 +96,7 @@ import {
 } from "../settings/settings";
 import { Config } from "../config/Config";
 import { ScreenShareQualityOverlay } from "../components/ScreenShareQualityMenu";
+import { effectiveMediaQuality } from "../config/effectiveMediaQuality";
 import { createSentCallNotification$ } from "../state/CallViewModel/CallNotificationLifecycle.ts";
 import { ReactionsReader } from "../reactions/ReactionsReader";
 import { MemberAudioRenderer } from "../tracks/MemberAudioRenderer.tsx";
@@ -795,7 +796,7 @@ export function captureSettings(): CaptureSettings {
       echoCancellation: echoCancellationSetting.getValue(),
       noiseSuppression: noiseSuppressionSetting.getValue(),
       autoGainControl: autoGainControlSetting.getValue(),
-      ...(config.media_quality?.audio?.stereo && { channelCount: 2 }),
+      ...(effectiveMediaQuality().audio?.stereo && { channelCount: 2 }),
     },
     camera: cameraSettings,
     screenShare: screenShareSettings,
@@ -838,7 +839,7 @@ export function rtcParticipationOptions(
       delayedLeave: session.delayed_leave,
       delegatedDelayedLeave: session.delegated_delayed_leave,
     },
-    mediaQuality: config.media_quality,
+    mediaQuality: effectiveMediaQuality(),
     transport: customTransport.value$.value ?? undefined,
     fallbackTransport: config.livekit && {
       type: "livekit",

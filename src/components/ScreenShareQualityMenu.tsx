@@ -20,6 +20,7 @@ import {
   MenuScrollArea,
   MenuScrollSection,
   RadioInput,
+  ToggleMenuItem,
 } from "@vector-im/compound-web";
 import {
   ChevronDownIcon,
@@ -32,6 +33,11 @@ import ownStyles from "./ScreenShareQualityMenu.module.css";
 import { ShareScreenButton } from "../button";
 import { Config } from "../config/Config";
 import {
+  audioBitrateSetting,
+  audioStereoSetting,
+  autoGainControlSetting,
+  echoCancellationSetting,
+  noiseSuppressionSetting,
   advancedScreenShare,
   screenShareBitrate,
   screenShareCodec,
@@ -41,6 +47,8 @@ import {
   type VideoCodec,
 } from "../settings/settings";
 import { useRootElement } from "../RootElementContext";
+import { Slider } from "../Slider";
+import { serverAudio } from "../config/effectiveMediaQuality";
 
 const RESOLUTIONS: { id: string; label: string }[] = [
   { id: "3840x2160", label: "4K (2160p)" },
@@ -152,6 +160,135 @@ function withDefault(
   );
 }
 
+/** Opus bitrates the slider steps through, in bits per second (8 kbps to Opus's maximum). */
+const BITRATES = [
+  8_000, 12_000, 16_000, 24_000, 32_000, 48_000, 64_000, 96_000, 128_000,
+  160_000, 192_000, 256_000, 320_000, 384_000, 448_000, 510_000,
+];
+
+function nearestStep(bitrate: number): number {
+  let best = 0;
+  BITRATES.forEach((b, i) => {
+    if (Math.abs(b - bitrate) < Math.abs(BITRATES[best] - bitrate)) best = i;
+  });
+  return best;
+}
+
+const kbps = (b: number): string => `${Math.round(b / 1000)} kbps`;
+
+/**
+ * Microphone choices: bitrate, stereo or mono, and the three processing
+ * switches from Settings → Developer. Read when joining a call.
+ */
+const MicrophoneSection: FC = () => {
+  const server = serverAudio();
+  const [bitrateChoice] = useSetting(audioBitrateSetting);
+  const [stereoChoice] = useSetting(audioStereoSetting);
+  const [echo, setEcho] = useSetting(echoCancellationSetting);
+  const [noise, setNoise] = useSetting(noiseSuppressionSetting);
+  const [gain, setGain] = useSetting(autoGainControlSetting);
+
+  const bitrate = bitrateChoice ?? server.bitrate;
+  const stereo = stereoChoice ?? server.stereo;
+  // Follows the thumb while dragging; saved when it's let go.
+  const [dragStep, setDragStep] = useState<number | null>(null);
+  const step = dragStep ?? nearestStep(bitrate);
+  const shown = dragStep === null ? bitrate : BITRATES[step];
+
+  const commit = (i: number): void => {
+    setDragStep(null);
+    const value = BITRATES[i];
+    audioBitrateSetting.setValue(
+      value === BITRATES[nearestStep(server.bitrate)] ? null : value,
+    );
+  };
+  const setStereo = (value: boolean): void =>
+    audioStereoSetting.setValue(value === server.stereo ? null : value);
+
+  const mark = (isDefault: boolean): string => (isDefault ? " (Server default)" : "");
+  const toggle = (
+    label: string,
+    checked: boolean,
+    set: (v: boolean) => void,
+  ): ReactElement => (
+    <ToggleMenuItem
+      label={label}
+      checked={checked}
+      onSelect={(e) => {
+        e.preventDefault();
+        set(!checked);
+      }}
+    />
+  );
+
+  return (
+    <MenuScrollSection title="Microphone">
+      <div
+        className={ownStyles.sliderRow}
+        // Keep arrow keys and drags on the slider instead of moving through the menu.
+        onKeyDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div className={ownStyles.sliderLabel}>
+          <span>Bitrate</span>
+          <span>
+            {kbps(shown)}
+            {mark(BITRATES[step] === BITRATES[nearestStep(server.bitrate)])}
+          </span>
+        </div>
+        <Slider
+          label="Microphone bitrate"
+          value={step}
+          min={0}
+          max={BITRATES.length - 1}
+          step={1}
+          onValueChange={setDragStep}
+          onValueCommit={commit}
+          tooltipFormatter={(i) => kbps(BITRATES[i])}
+        />
+      </div>
+      {[true, false].map((isStereo) => (
+        <MenuItem
+          as="div"
+          hideChevron
+          key={isStereo ? "stereo" : "mono"}
+          label={(isStereo ? "Stereo" : "Mono") + mark(isStereo === server.stereo)}
+          role="menuitemradio"
+          aria-checked={stereo === isStereo}
+          Icon={
+            <span inert>
+              <RadioInput checked={stereo === isStereo} onChange={(): void => {}} />
+            </span>
+          }
+          onSelect={(e) => {
+            e.preventDefault();
+            setStereo(isStereo);
+          }}
+        />
+      ))}
+      {toggle("Echo cancellation", echo, setEcho)}
+      {toggle("Noise suppression", noise, setNoise)}
+      {toggle("Automatic gain control", gain, setGain)}
+      {stereo && echo && (
+        <MenuItem
+          as="div"
+          hideChevron
+          disabled
+          label="Stereo needs echo cancellation off (use headphones)."
+          onSelect={(e) => e.preventDefault()}
+        />
+      )}
+      <MenuItem
+        as="div"
+        hideChevron
+        disabled
+        label="Microphone changes apply the next time you join a call."
+        onSelect={(e) => e.preventDefault()}
+      />
+    </MenuScrollSection>
+  );
+};
+
 /** The menu itself, around whatever trigger it is given. */
 const QualityMenu: FC<{
   open: boolean;
@@ -189,7 +326,7 @@ const QualityMenu: FC<{
   return (
     <Menu
       className={styles.menu}
-      title="Screen share quality"
+      title="Quality"
       showTitle={false}
       open={open}
       onOpenChange={onOpenChange}
@@ -200,19 +337,20 @@ const QualityMenu: FC<{
       trigger={trigger as ReactElement}
     >
       <MenuScrollArea>
-        <MenuScrollSection title="Resolution">
+        <MicrophoneSection />
+        <MenuScrollSection title="Screen share resolution">
           {items(
             "resolution",
             withDefault(RESOLUTIONS, defaults.resolution, (id) => `${id.split("x")[1]}p`),
           )}
         </MenuScrollSection>
-        <MenuScrollSection title="Frame rate">
+        <MenuScrollSection title="Screen share frame rate">
           {items(
             "framerate",
             withDefault(FRAMERATES, defaults.framerate, (id) => `${id} fps`),
           )}
         </MenuScrollSection>
-        <MenuScrollSection title="Codec">
+        <MenuScrollSection title="Screen share codec">
           {items(
             "codec",
             withDefault(CODECS, defaults.codec, (id) => id.toUpperCase()),
@@ -224,8 +362,8 @@ const QualityMenu: FC<{
           disabled
           label={
             sharing
-              ? "Applies the next time you start sharing."
-              : "Applies when you start sharing."
+              ? "Screen share changes apply the next time you start sharing."
+              : "Screen share changes apply when you start sharing."
           }
           onSelect={(e) => e.preventDefault()}
         />
@@ -267,7 +405,7 @@ export const ScreenShareQualityMenu: FC<{
             Icon={menuOpen ? ChevronUpIcon : ChevronDownIcon}
             kind="tertiary"
             size="lg"
-            aria-label="Screen share quality"
+            aria-label="Quality"
           />
         }
       />
@@ -297,7 +435,7 @@ export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
             className={ownStyles.overlayButton}
             data-testid="screenshare_quality_overlay"
           >
-            Share quality
+            Quality
           </Button>
         }
       />

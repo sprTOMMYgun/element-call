@@ -23,3 +23,18 @@ Please see LICENSE in the repository root for full details.
 .overlayButton[data-state="open"] {
   opacity: 1;
 }
+
+/* Microphone bitrate slider inside the menu. */
+.sliderRow {
+  padding: var(--cpd-space-2x) var(--cpd-space-4x) var(--cpd-space-3x);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cpd-space-3x);
+}
+
+.sliderLabel {
+  display: flex;
+  justify-content: space-between;
+  font: var(--cpd-font-body-md-regular);
+  color: var(--cpd-color-text-primary);
+}
