@@ -60,7 +60,9 @@ import { Slider } from "../Slider";
 import { serverAudio } from "../config/effectiveMediaQuality";
 import {
   currentInputLevel,
+  inputMeterRunning,
   MIN_LEVEL,
+  primeInputMeter,
   startInputSensitivity,
 } from "../audio/inputSensitivity";
 
@@ -211,9 +213,13 @@ const DEFAULT_SENSITIVITY = -50;
 const InputSensitivity: FC = () => {
   const [threshold] = useSetting(inputSensitivitySetting);
   const [level, setLevel] = useState(MIN_LEVEL);
+  const [running, setRunning] = useState(false);
   useEffect(() => {
     if (threshold === null) return;
-    const timer = setInterval(() => setLevel(currentInputLevel()), 50);
+    const timer = setInterval(() => {
+      setLevel(currentInputLevel());
+      setRunning(inputMeterRunning());
+    }, 50);
     return (): void => clearInterval(timer);
   }, [threshold]);
 
@@ -227,6 +233,7 @@ const InputSensitivity: FC = () => {
         checked={threshold !== null}
         onSelect={(e) => {
           e.preventDefault();
+          primeInputMeter();
           inputSensitivitySetting.setValue(
             threshold === null ? DEFAULT_SENSITIVITY : null,
           );
@@ -236,7 +243,10 @@ const InputSensitivity: FC = () => {
         <div
           className={ownStyles.sliderRow}
           onKeyDown={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            primeInputMeter();
+          }}
         >
           <div className={ownStyles.sliderLabel}>
             <span>Send when louder than</span>
@@ -257,6 +267,12 @@ const InputSensitivity: FC = () => {
             />
             <div className={ownStyles.meterMark} />
           </div>
+          {!running && (
+            <span className={ownStyles.meterNote}>
+              Not hearing your mic yet. Click the slider to start the meter.
+              Until then your mic is sent as normal.
+            </span>
+          )}
           <Slider
             label="Input sensitivity"
             value={threshold}
@@ -385,6 +401,7 @@ const MicrophoneSection: FC = () => {
           checked={swap}
           onSelect={(e) => {
             e.preventDefault();
+            primeInputMeter();
             audioSwapChannelsSetting.setValue(!swap);
             setMicrophoneChannelSwap(!swap).catch((err: unknown) =>
               console.warn("Couldn't swap the microphone channels", err),
@@ -561,6 +578,11 @@ export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
   sharing,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const openMenu = (open: boolean): void => {
+    // Opening the menu is a click, which lets the level meter's audio start.
+    if (open) primeInputMeter();
+    setMenuOpen(open);
+  };
   // Input sensitivity runs for as long as the call view is shown.
   useEffect(() => startInputSensitivity(), []);
   // Keeps the left/right swap on the microphone as it is (re)published.
@@ -577,7 +599,7 @@ export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
     <div className={ownStyles.overlay}>
       <QualityMenu
         open={menuOpen}
-        onOpenChange={setMenuOpen}
+        onOpenChange={openMenu}
         sharing={sharing}
         trigger={
           <Button

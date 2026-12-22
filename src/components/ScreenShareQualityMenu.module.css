@@ -67,3 +67,8 @@ Please see LICENSE in the repository root for full details.
   inline-size: 2px;
   background: var(--cpd-color-text-primary);
 }
+
+.meterNote {
+  font: var(--cpd-font-body-sm-regular);
+  color: var(--cpd-color-text-secondary);
+}

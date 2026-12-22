@@ -30,6 +30,8 @@ export function registerLiveRoom(room: LivekitRoom): () => void {
 export interface LiveMicrophone {
   readonly mediaStreamTrack: MediaStreamTrack;
   readonly isMuted: boolean;
+  /** The microphone device in use, if known. */
+  readonly deviceId: string | undefined;
 }
 
 /** The microphone track being sent now, if any. */
@@ -38,9 +40,32 @@ export function getLiveMicrophone(): LiveMicrophone | undefined {
     const track = room.localParticipant.getTrackPublication(
       Track.Source.Microphone,
     )?.track;
-    if (track instanceof LocalAudioTrack) return track;
+    if (track instanceof LocalAudioTrack) {
+      const wanted = track.constraints?.deviceId;
+      const deviceId =
+        typeof wanted === "string"
+          ? wanted
+          : typeof wanted === "object" && !Array.isArray(wanted)
+            ? ((wanted.exact ?? wanted.ideal) as string | undefined)
+            : undefined;
+      return {
+        get mediaStreamTrack(): MediaStreamTrack {
+          return track.mediaStreamTrack;
+        },
+        get isMuted(): boolean {
+          return track.isMuted;
+        },
+        deviceId:
+          deviceId ?? track.mediaStreamTrack.getSettings().deviceId,
+      };
+    }
   }
   return undefined;
+}
+
+/** Starts the channel swap's audio engine; call from a click. */
+export function resumeLiveAudio(): void {
+  if (swapContext?.state === "suspended") void swapContext.resume();
 }
 
 const CHANNEL_SWAP = "channel-swap";
