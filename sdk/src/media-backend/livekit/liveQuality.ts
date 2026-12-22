@@ -68,21 +68,36 @@ export function resumeLiveAudio(): void {
   if (swapContext?.state === "suspended") void swapContext.resume();
 }
 
-const CHANNEL_SWAP = "channel-swap";
+const CHANNEL_TOOLS = "channel-tools";
 let swapContext: AudioContext | undefined;
 
-/** Crosses the microphone's left and right channels over before sending. */
-function channelSwapProcessor(): TrackProcessor<
-  Track.Kind.Audio,
-  AudioProcessorOptions
-> {
+/** What to do with a stereo microphone's two channels before sending. */
+export interface ChannelOptions {
+  /** Cross left and right over (for a mic mounted upside down). */
+  swap: boolean;
+  /** Send the left channel (after any swap). */
+  left: boolean;
+  /** Send the right channel (after any swap). */
+  right: boolean;
+}
+
+const sameChannels = (a: ChannelOptions, b: ChannelOptions): boolean =>
+  a.swap === b.swap && a.left === b.left && a.right === b.right;
+
+type ChannelProcessor = TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> & {
+  options: ChannelOptions;
+};
+
+/** Swaps and/or silences the microphone's channels before sending. */
+function channelProcessor(options: ChannelOptions): ChannelProcessor {
   let nodes: AudioNode[] = [];
   const teardown = (): void => {
     nodes.forEach((n) => n.disconnect());
     nodes = [];
   };
-  const processor: TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> = {
-    name: CHANNEL_SWAP,
+  const processor: ChannelProcessor = {
+    name: CHANNEL_TOOLS,
+    options,
     init: async ({ track, audioContext }) => {
       teardown();
       const source = audioContext.createMediaStreamSource(
@@ -92,11 +107,18 @@ function channelSwapProcessor(): TrackProcessor<
       const merger = audioContext.createChannelMerger(2);
       const out = audioContext.createMediaStreamDestination();
       out.channelCount = 2;
+      // One gain per output channel: 1 sends it, 0 silences it.
+      const leftGain = audioContext.createGain();
+      const rightGain = audioContext.createGain();
+      leftGain.gain.value = options.left ? 1 : 0;
+      rightGain.gain.value = options.right ? 1 : 0;
       source.connect(splitter);
-      splitter.connect(merger, 0, 1); // left in -> right out
-      splitter.connect(merger, 1, 0); // right in -> left out
+      splitter.connect(leftGain, options.swap ? 1 : 0);
+      splitter.connect(rightGain, options.swap ? 0 : 1);
+      leftGain.connect(merger, 0, 0);
+      rightGain.connect(merger, 0, 1);
       merger.connect(out);
-      nodes = [source, splitter, merger, out];
+      nodes = [source, splitter, leftGain, rightGain, merger, out];
       processor.processedTrack = out.stream.getAudioTracks()[0];
       if (audioContext.state === "suspended") await audioContext.resume();
     },
@@ -107,26 +129,30 @@ function channelSwapProcessor(): TrackProcessor<
 }
 
 /**
- * Turns the left/right swap on the microphone being sent on or off. Safe to
- * call repeatedly: does nothing when the microphone is already as asked.
+ * Applies channel options (swap, left on/off, right on/off) to the microphone
+ * being sent. Safe to call repeatedly: does nothing when already as asked.
+ * Only acts on a microphone really capturing two channels.
  */
-export async function setMicrophoneChannelSwap(on: boolean): Promise<void> {
+export async function setMicrophoneChannels(
+  options: ChannelOptions,
+): Promise<void> {
   for (const room of liveRooms) {
     const track = room.localParticipant.getTrackPublication(
       Track.Source.Microphone,
     )?.track;
     if (!(track instanceof LocalAudioTrack)) continue;
-    const active = track.getProcessor()?.name === CHANNEL_SWAP;
-    // Only a microphone really capturing two channels can be swapped; a mono
-    // one would end up on one side only.
+    const current = track.getProcessor() as ChannelProcessor | undefined;
+    const active = current?.name === CHANNEL_TOOLS;
+    // A mono microphone would end up on one side only, or silent.
     const twoChannels =
       (track.mediaStreamTrack.getSettings().channelCount ?? 1) >= 2;
-    if (on && !twoChannels) on = false;
-    if (on && !active) {
+    const needed =
+      twoChannels && (options.swap || !options.left || !options.right);
+    if (needed && !(active && sameChannels(current.options, options))) {
       swapContext ??= new AudioContext({ latencyHint: "interactive" });
       await track.setAudioContext(swapContext);
-      await track.setProcessor(channelSwapProcessor());
-    } else if (!on && active) {
+      await track.setProcessor(channelProcessor(options));
+    } else if (!needed && active) {
       await track.stopProcessor();
     }
   }

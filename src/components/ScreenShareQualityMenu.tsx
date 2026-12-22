@@ -31,7 +31,7 @@ import {
 import classNames from "classnames";
 import {
   applyLiveQuality,
-  setMicrophoneChannelSwap,
+  setMicrophoneChannels,
 } from "@element-hq/matrixrtc-sdk";
 
 import styles from "./MediaMuteAndSwitchButton.module.css";
@@ -41,6 +41,8 @@ import { Config } from "../config/Config";
 import {
   audioBitrateSetting,
   audioStereoSetting,
+  audioSendLeftSetting,
+  audioSendRightSetting,
   audioSwapChannelsSetting,
   inputSensitivitySetting,
   qualityMenuHelpSetting,
@@ -191,6 +193,18 @@ function withDefault(
   );
 }
 
+/** Applies the channel switches (swap, left, right) to the microphone being sent. */
+function applyChannels(): void {
+  const stereo = audioStereoSetting.getValue() ?? serverAudio().stereo;
+  setMicrophoneChannels({
+    swap: stereo && audioSwapChannelsSetting.getValue(),
+    left: !stereo || audioSendLeftSetting.getValue(),
+    right: !stereo || audioSendRightSetting.getValue(),
+  }).catch((err: unknown) =>
+    console.warn("Couldn't apply the microphone channel settings", err),
+  );
+}
+
 /** Opus bitrates the slider steps through, in bits per second (8 kbps to Opus's maximum). */
 const BITRATES = [
   8_000, 12_000, 16_000, 24_000, 32_000, 48_000, 64_000, 96_000, 128_000,
@@ -300,6 +314,8 @@ const MicrophoneSection: FC = () => {
   const [noise, setNoise] = useSetting(noiseSuppressionSetting);
   const [gain, setGain] = useSetting(autoGainControlSetting);
   const [swap] = useSetting(audioSwapChannelsSetting);
+  const [sendLeft] = useSetting(audioSendLeftSetting);
+  const [sendRight] = useSetting(audioSendRightSetting);
   const [showHelp] = useSetting(qualityMenuHelpSetting);
 
   const bitrate = bitrateChoice ?? server.bitrate;
@@ -403,12 +419,32 @@ const MicrophoneSection: FC = () => {
             e.preventDefault();
             primeInputMeter();
             audioSwapChannelsSetting.setValue(!swap);
-            setMicrophoneChannelSwap(!swap).catch((err: unknown) =>
-              console.warn("Couldn't swap the microphone channels", err),
-            );
+            applyChannels();
           }}
         />
       )}
+      {stereo &&
+        (
+          [
+            ["Send left channel", sendLeft, sendRight, audioSendLeftSetting],
+            ["Send right channel", sendRight, sendLeft, audioSendRightSetting],
+          ] as const
+        ).map(([label, on, otherOn, setting]) => (
+          <ToggleMenuItem
+            key={label}
+            label={label}
+            checked={on}
+            // Switching both off would just mute you: the last one stays on.
+            disabled={on && !otherOn}
+            onSelect={(e) => {
+              e.preventDefault();
+              if (on && !otherOn) return;
+              primeInputMeter();
+              setting.setValue(!on);
+              applyChannels();
+            }}
+          />
+        ))}
       {toggle("Echo cancellation", echo, setEcho)}
       {toggle("Noise suppression", noise, setNoise)}
       {toggle("Automatic gain control", gain, setGain)}
@@ -585,14 +621,9 @@ export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
   };
   // Input sensitivity runs for as long as the call view is shown.
   useEffect(() => startInputSensitivity(), []);
-  // Keeps the left/right swap on the microphone as it is (re)published.
+  // Keeps the channel switches on the microphone as it is (re)published.
   useEffect(() => {
-    const timer = setInterval(() => {
-      const on =
-        audioSwapChannelsSetting.getValue() &&
-        (audioStereoSetting.getValue() ?? serverAudio().stereo);
-      setMicrophoneChannelSwap(on).catch(() => {});
-    }, 1000);
+    const timer = setInterval(applyChannels, 1000);
     return (): void => clearInterval(timer);
   }, []);
   return (

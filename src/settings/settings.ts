@@ -250,6 +250,12 @@ export const audioSwapChannelsSetting = new Setting<boolean>(
   "audio-swap-channels",
   false,
 );
+// Send the microphone's left / right channel (stereo only; after any swap).
+export const audioSendLeftSetting = new Setting<boolean>("audio-send-left", true);
+export const audioSendRightSetting = new Setting<boolean>(
+  "audio-send-right",
+  true,
+);
 // Show the grey explanation notes in the Quality menu.
 export const qualityMenuHelpSetting = new Setting<boolean>(
   "quality-menu-help",

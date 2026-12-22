@@ -60,7 +60,8 @@ export {
   applyLiveQuality,
   getLiveMicrophone,
   resumeLiveAudio,
-  setMicrophoneChannelSwap,
+  setMicrophoneChannels,
+  type ChannelOptions,
   type LiveMicrophone,
   type LiveQualityUpdate,
 } from "./src/media-backend/livekit/liveQuality";
