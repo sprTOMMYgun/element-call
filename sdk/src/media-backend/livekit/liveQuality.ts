@@ -7,10 +7,12 @@ Please see LICENSE in the repository root for full details.
 // Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 import {
+  type AudioProcessorOptions,
   LocalAudioTrack,
   LocalVideoTrack,
   type Room as LivekitRoom,
   Track,
+  type TrackProcessor,
 } from "livekit-client";
 
 /** The LiveKit rooms we are publishing to right now (one per transport). */
@@ -39,6 +41,70 @@ export function getLiveMicrophone(): LiveMicrophone | undefined {
     if (track instanceof LocalAudioTrack) return track;
   }
   return undefined;
+}
+
+const CHANNEL_SWAP = "channel-swap";
+let swapContext: AudioContext | undefined;
+
+/** Crosses the microphone's left and right channels over before sending. */
+function channelSwapProcessor(): TrackProcessor<
+  Track.Kind.Audio,
+  AudioProcessorOptions
+> {
+  let nodes: AudioNode[] = [];
+  const teardown = (): void => {
+    nodes.forEach((n) => n.disconnect());
+    nodes = [];
+  };
+  const processor: TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> = {
+    name: CHANNEL_SWAP,
+    init: async ({ track, audioContext }) => {
+      teardown();
+      const source = audioContext.createMediaStreamSource(
+        new MediaStream([track]),
+      );
+      const splitter = audioContext.createChannelSplitter(2);
+      const merger = audioContext.createChannelMerger(2);
+      const out = audioContext.createMediaStreamDestination();
+      out.channelCount = 2;
+      source.connect(splitter);
+      splitter.connect(merger, 0, 1); // left in -> right out
+      splitter.connect(merger, 1, 0); // right in -> left out
+      merger.connect(out);
+      nodes = [source, splitter, merger, out];
+      processor.processedTrack = out.stream.getAudioTracks()[0];
+      if (audioContext.state === "suspended") await audioContext.resume();
+    },
+    restart: async (opts) => processor.init(opts),
+    destroy: async () => teardown(),
+  };
+  return processor;
+}
+
+/**
+ * Turns the left/right swap on the microphone being sent on or off. Safe to
+ * call repeatedly: does nothing when the microphone is already as asked.
+ */
+export async function setMicrophoneChannelSwap(on: boolean): Promise<void> {
+  for (const room of liveRooms) {
+    const track = room.localParticipant.getTrackPublication(
+      Track.Source.Microphone,
+    )?.track;
+    if (!(track instanceof LocalAudioTrack)) continue;
+    const active = track.getProcessor()?.name === CHANNEL_SWAP;
+    // Only a microphone really capturing two channels can be swapped; a mono
+    // one would end up on one side only.
+    const twoChannels =
+      (track.mediaStreamTrack.getSettings().channelCount ?? 1) >= 2;
+    if (on && !twoChannels) on = false;
+    if (on && !active) {
+      swapContext ??= new AudioContext({ latencyHint: "interactive" });
+      await track.setAudioContext(swapContext);
+      await track.setProcessor(channelSwapProcessor());
+    } else if (!on && active) {
+      await track.stopProcessor();
+    }
+  }
 }
 
 /** Quality to apply to tracks that are already being sent. */

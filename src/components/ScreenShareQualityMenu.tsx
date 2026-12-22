@@ -16,6 +16,7 @@ import {
 } from "react";
 import {
   Button,
+  CheckboxMenuItem,
   Menu,
   MenuItem,
   MenuScrollArea,
@@ -28,7 +29,10 @@ import {
   ChevronUpIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 import classNames from "classnames";
-import { applyLiveQuality } from "@element-hq/matrixrtc-sdk";
+import {
+  applyLiveQuality,
+  setMicrophoneChannelSwap,
+} from "@element-hq/matrixrtc-sdk";
 
 import styles from "./MediaMuteAndSwitchButton.module.css";
 import ownStyles from "./ScreenShareQualityMenu.module.css";
@@ -37,7 +41,9 @@ import { Config } from "../config/Config";
 import {
   audioBitrateSetting,
   audioStereoSetting,
+  audioSwapChannelsSetting,
   inputSensitivitySetting,
+  qualityMenuHelpSetting,
   autoGainControlSetting,
   echoCancellationSetting,
   noiseSuppressionSetting,
@@ -277,6 +283,8 @@ const MicrophoneSection: FC = () => {
   const [echo, setEcho] = useSetting(echoCancellationSetting);
   const [noise, setNoise] = useSetting(noiseSuppressionSetting);
   const [gain, setGain] = useSetting(autoGainControlSetting);
+  const [swap] = useSetting(audioSwapChannelsSetting);
+  const [showHelp] = useSetting(qualityMenuHelpSetting);
 
   const bitrate = bitrateChoice ?? server.bitrate;
   const stereo = stereoChoice ?? server.stereo;
@@ -371,6 +379,19 @@ const MicrophoneSection: FC = () => {
           }}
         />
       ))}
+      {stereo && (
+        <ToggleMenuItem
+          label="Swap left/right"
+          checked={swap}
+          onSelect={(e) => {
+            e.preventDefault();
+            audioSwapChannelsSetting.setValue(!swap);
+            setMicrophoneChannelSwap(!swap).catch((err: unknown) =>
+              console.warn("Couldn't swap the microphone channels", err),
+            );
+          }}
+        />
+      )}
       {toggle("Echo cancellation", echo, setEcho)}
       {toggle("Noise suppression", noise, setNoise)}
       {toggle("Automatic gain control", gain, setGain)}
@@ -384,13 +405,15 @@ const MicrophoneSection: FC = () => {
           onSelect={(e) => e.preventDefault()}
         />
       )}
-      <MenuItem
-        as="div"
-        hideChevron
-        disabled
-        label="Bitrate and switches apply straight away (switches briefly restart your mic). Stereo/Mono applies the next time you join."
-        onSelect={(e) => e.preventDefault()}
-      />
+      {showHelp && (
+        <MenuItem
+          as="div"
+          hideChevron
+          disabled
+          label="Bitrate and switches apply straight away (switches briefly restart your mic). Stereo/Mono applies the next time you join."
+          onSelect={(e) => e.preventDefault()}
+        />
+      )}
     </MenuScrollSection>
   );
 };
@@ -404,6 +427,7 @@ const QualityMenu: FC<{
 }> = ({ open, onOpenChange, sharing, trigger }) => {
   const rootElement = useRootElement();
   const [picks, defaults, pick] = useQualityPicks();
+  const [showHelp] = useSetting(qualityMenuHelpSetting);
 
   const items = (
     field: keyof Picks,
@@ -462,16 +486,26 @@ const QualityMenu: FC<{
             withDefault(CODECS, defaults.codec, (id) => id.toUpperCase()),
           )}
         </MenuScrollSection>
-        <MenuItem
-          as="div"
-          hideChevron
-          disabled
-          label={
-            sharing
-              ? "Resolution and frame rate apply straight away. Codec applies the next time you start sharing."
-              : "Screen share choices apply when you start sharing."
-          }
-          onSelect={(e) => e.preventDefault()}
+        {showHelp && (
+          <MenuItem
+            as="div"
+            hideChevron
+            disabled
+            label={
+              sharing
+                ? "Resolution and frame rate apply straight away. Codec applies the next time you start sharing."
+                : "Screen share choices apply when you start sharing."
+            }
+            onSelect={(e) => e.preventDefault()}
+          />
+        )}
+        <CheckboxMenuItem
+          label="Show explanations"
+          checked={showHelp}
+          onSelect={(e) => {
+            e.preventDefault();
+            qualityMenuHelpSetting.setValue(!showHelp);
+          }}
         />
       </MenuScrollArea>
     </Menu>
@@ -529,6 +563,16 @@ export const ScreenShareQualityOverlay: FC<{ sharing: boolean }> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   // Input sensitivity runs for as long as the call view is shown.
   useEffect(() => startInputSensitivity(), []);
+  // Keeps the left/right swap on the microphone as it is (re)published.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const on =
+        audioSwapChannelsSetting.getValue() &&
+        (audioStereoSetting.getValue() ?? serverAudio().stereo);
+      setMicrophoneChannelSwap(on).catch(() => {});
+    }, 1000);
+    return (): void => clearInterval(timer);
+  }, []);
   return (
     <div className={ownStyles.overlay}>
       <QualityMenu

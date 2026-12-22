@@ -245,6 +245,16 @@ export const audioStereoSetting = new Setting<boolean | null>(
   "audio-stereo",
   null,
 );
+// Swap the microphone's left and right channels (stereo only).
+export const audioSwapChannelsSetting = new Setting<boolean>(
+  "audio-swap-channels",
+  false,
+);
+// Show the grey explanation notes in the Quality menu.
+export const qualityMenuHelpSetting = new Setting<boolean>(
+  "quality-menu-help",
+  true,
+);
 // Input sensitivity threshold in dBFS; null = off (always send).
 export const inputSensitivitySetting = new Setting<number | null>(
   "input-sensitivity",

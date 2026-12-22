@@ -59,6 +59,7 @@ export * from "./src/media-backend/api";
 export {
   applyLiveQuality,
   getLiveMicrophone,
+  setMicrophoneChannelSwap,
   type LiveMicrophone,
   type LiveQualityUpdate,
 } from "./src/media-backend/livekit/liveQuality";
