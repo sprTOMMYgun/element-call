@@ -6,10 +6,7 @@ Please see LICENSE in the repository root for full details.
 */
 // Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
-import {
-  getLiveMicrophone,
-  resumeLiveAudio,
-} from "@element-hq/matrixrtc-sdk";
+import { getLiveMicrophone } from "@element-hq/matrixrtc-sdk";
 
 import { inputSensitivitySetting } from "../settings/settings";
 
@@ -20,115 +17,61 @@ const HOLD_MS = 300;
 const TICK_MS = 20;
 
 let level = MIN_LEVEL;
-let measuring = false;
-let context: AudioContext | undefined;
 
 /** The microphone's current level in dBFS, for the Quality menu's meter. */
 export function currentInputLevel(): number {
   return level;
 }
 
-/** Whether the meter is actually hearing the microphone. */
-export function inputMeterRunning(): boolean {
-  return measuring;
-}
-
-/**
- * Starts the audio engines (the meter's, and the channel swap's). Browsers only
- * let audio start after a click, so this is called from clicks in the Quality
- * menu.
- */
-export function primeInputMeter(): void {
-  context ??= new AudioContext();
-  if (context.state === "suspended") void context.resume();
-  resumeLiveAudio();
-}
-
 /**
  * Discord-style input sensitivity: while a threshold is set, the microphone
- * is only sent when it is louder than the threshold (with a short hold so the
- * ends of words aren't cut). Like Element Call's own level meter, it measures
- * its own capture of the same microphone, so it hears the microphone whatever
- * is done to the track being sent. While it can't measure, it never holds the
- * microphone shut, and it never touches a muted microphone.
+ * only sends sound when it is louder than the threshold (plus a short hold so
+ * the ends of words aren't cut). It measures a copy of the microphone, so the
+ * meter keeps working while the gate is closed, and never touches a muted
+ * microphone. Returns a function that stops it and reopens the gate.
  */
 export function startInputSensitivity(): () => void {
+  let context: AudioContext | undefined;
   let analyser: AnalyserNode | undefined;
   let source: MediaStreamAudioSourceNode | undefined;
-  let stream: MediaStream | undefined;
-  let streamDevice: string | undefined;
-  let opening = false;
+  let copy: MediaStreamTrack | undefined;
+  let measuredId: string | undefined;
   let lastLoud = 0;
   let closedByUs = false;
   const samples = new Float32Array(2048);
 
-  const releaseCapture = (): void => {
+  const release = (): void => {
     source?.disconnect();
-    stream?.getTracks().forEach((t) => t.stop());
+    copy?.stop();
     source = undefined;
-    stream = undefined;
-    streamDevice = undefined;
-    measuring = false;
-  };
-
-  const openCapture = (deviceId: string | undefined): void => {
-    if (opening) return;
-    opening = true;
-    releaseCapture();
-    navigator.mediaDevices
-      .getUserMedia({
-        audio: {
-          ...(deviceId && { deviceId: { exact: deviceId } }),
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-      })
-      .then((s) => {
-        stream = s;
-        streamDevice = deviceId ?? "";
-      })
-      .catch((e: unknown) => console.warn("Input sensitivity can't open the microphone", e))
-      .finally(() => {
-        opening = false;
-      });
-  };
-
-  const reopen = (track: MediaStreamTrack): void => {
-    if (closedByUs) track.enabled = true;
-    closedByUs = false;
+    copy = undefined;
+    measuredId = undefined;
   };
 
   const tick = (): void => {
-    const threshold = inputSensitivitySetting.getValue();
     const mic = getLiveMicrophone();
-    if (!mic || threshold === null) {
-      if (mic) reopen(mic.mediaStreamTrack);
-      releaseCapture();
+    if (!mic) {
+      release();
       level = MIN_LEVEL;
+      closedByUs = false;
       return;
     }
     const track = mic.mediaStreamTrack;
 
-    // Our own capture of the device being sent.
-    const deviceId = mic.deviceId;
-    if (stream === undefined || streamDevice !== (deviceId ?? "")) {
-      if (stream === undefined || !opening) openCapture(deviceId);
-    }
-    if (stream && context && !source) {
+    // Measure a copy, which the gate never switches off. A restarted
+    // microphone (new device, changed switches) gets a fresh copy.
+    if (track.id !== measuredId) {
+      release();
+      context ??= new AudioContext();
       analyser ??= context.createAnalyser();
       analyser.fftSize = samples.length;
-      source = context.createMediaStreamSource(stream);
+      copy = track.clone();
+      copy.enabled = true;
+      source = context.createMediaStreamSource(new MediaStream([copy]));
       source.connect(analyser);
+      measuredId = track.id;
     }
-    measuring =
-      source !== undefined && context !== undefined && context.state === "running";
-    if (!measuring) {
-      // Can't hear the microphone, so never hold it shut.
-      level = MIN_LEVEL;
-      reopen(track);
-      return;
-    }
+    if (context?.state === "suspended") void context.resume();
 
     analyser!.getFloatTimeDomainData(samples);
     let sum = 0;
@@ -136,17 +79,24 @@ export function startInputSensitivity(): () => void {
     const rms = Math.sqrt(sum / samples.length);
     level = Math.max(MIN_LEVEL, rms > 0 ? 20 * Math.log10(rms) : MIN_LEVEL);
 
+    const threshold = inputSensitivitySetting.getValue();
     if (mic.isMuted) {
-      // Muting is the user's: leave it alone.
+      // Muting is the user's: leave it alone, and don't reopen on unmute's behalf.
+      closedByUs = false;
+      return;
+    }
+    if (threshold === null) {
+      if (closedByUs) track.enabled = true;
       closedByUs = false;
       return;
     }
     const now = performance.now();
     if (level >= threshold) lastLoud = now;
     const open = now - lastLoud < HOLD_MS;
-    if (open) {
-      reopen(track);
-    } else if (track.enabled) {
+    if (open && closedByUs) {
+      track.enabled = true;
+      closedByUs = false;
+    } else if (!open && track.enabled) {
       track.enabled = false;
       closedByUs = true;
     }
@@ -157,7 +107,8 @@ export function startInputSensitivity(): () => void {
     clearInterval(timer);
     const mic = getLiveMicrophone();
     if (closedByUs && mic && !mic.isMuted) mic.mediaStreamTrack.enabled = true;
-    releaseCapture();
+    release();
+    void context?.close();
     level = MIN_LEVEL;
   };
 }
