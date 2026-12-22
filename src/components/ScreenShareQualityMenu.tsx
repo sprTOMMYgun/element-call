@@ -1,0 +1,226 @@
+/*
+Copyright 2026 Panzermaus modification of Element Call.
+
+SPDX-License-Identifier: AGPL-3.0-only
+Please see LICENSE in the repository root for full details.
+*/
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
+
+import { type FC, type ReactElement, useCallback, useState } from "react";
+import {
+  Button,
+  Menu,
+  MenuItem,
+  MenuScrollArea,
+  MenuScrollSection,
+  RadioInput,
+} from "@vector-im/compound-web";
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+} from "@vector-im/compound-design-tokens/assets/web/icons";
+import classNames from "classnames";
+
+import styles from "./MediaMuteAndSwitchButton.module.css";
+import { ShareScreenButton } from "../button";
+import { Config } from "../config/Config";
+import {
+  advancedScreenShare,
+  screenShareBitrate,
+  screenShareCodec,
+  screenShareFramerate,
+  screenShareResolution,
+  useSetting,
+  type VideoCodec,
+} from "../settings/settings";
+import { useRootElement } from "../RootElementContext";
+
+const DEFAULT = "default";
+
+const RESOLUTIONS: { id: string; label: string }[] = [
+  { id: DEFAULT, label: "Server default" },
+  { id: "3840x2160", label: "4K (2160p)" },
+  { id: "2560x1440", label: "1440p" },
+  { id: "1920x1080", label: "1080p" },
+  { id: "1280x720", label: "720p" },
+];
+const FRAMERATES: { id: string; label: string }[] = [
+  { id: DEFAULT, label: "Server default" },
+  { id: "60", label: "60 fps" },
+  { id: "30", label: "30 fps" },
+  { id: "15", label: "15 fps" },
+];
+const CODECS: { id: string; label: string }[] = [
+  { id: DEFAULT, label: "Server default" },
+  { id: "vp8", label: "VP8" },
+  { id: "vp9", label: "VP9" },
+  { id: "h264", label: "H.264" },
+  { id: "av1", label: "AV1" },
+];
+
+interface Defaults {
+  resolution: string;
+  framerate: number;
+  codec: VideoCodec;
+  bitrate: number;
+}
+
+/** What the server's config.json asks for, as the developer settings store it. */
+function serverDefaults(): Defaults {
+  const mq = Config.get().media_quality;
+  const height = mq.screen_share.max_resolution;
+  return {
+    resolution: `${Math.round((height * 16) / 9)}x${height}`,
+    framerate: mq.screen_share.max_framerate,
+    codec: mq.video_codec as VideoCodec,
+    bitrate: mq.screen_share.max_bitrate,
+  };
+}
+
+interface Picks {
+  resolution: string;
+  framerate: string;
+  codec: string;
+}
+
+/**
+ * A menu next to the screen share button for resolution, frame rate and codec.
+ * It writes the same settings as Settings → Developer → Advanced screen share,
+ * so the two always agree; "Server default" means "whatever config.json says".
+ * Choices apply from the next screen share.
+ */
+export const ScreenShareQualityMenu: FC<{
+  enabled: boolean;
+  size: "md" | "lg";
+  onClick: () => void;
+  className?: string;
+}> = ({ enabled, size, onClick, className }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rootElement = useRootElement();
+  const [advanced] = useSetting(advancedScreenShare);
+  const [resolution] = useSetting(screenShareResolution);
+  const [framerate] = useSetting(screenShareFramerate);
+  const [codec] = useSetting(screenShareCodec);
+
+  const defaults = serverDefaults();
+  // Shown as picked only where the developer settings differ from the server's.
+  const picks: Picks = {
+    resolution:
+      advanced && resolution !== defaults.resolution ? resolution : DEFAULT,
+    framerate:
+      advanced && framerate !== defaults.framerate
+        ? String(framerate)
+        : DEFAULT,
+    codec: advanced && codec !== defaults.codec ? codec : DEFAULT,
+  };
+
+  const pick = useCallback(
+    (field: keyof Picks, value: string): void => {
+      const d = serverDefaults();
+      const next = { ...picks, [field]: value };
+      const allDefault =
+        next.resolution === DEFAULT &&
+        next.framerate === DEFAULT &&
+        next.codec === DEFAULT;
+      if (!advancedScreenShare.getValue() && !allDefault) {
+        // Turning the advanced settings on: start from the server's bitrate.
+        screenShareBitrate.setValue(d.bitrate);
+      }
+      screenShareResolution.setValue(
+        next.resolution === DEFAULT ? d.resolution : next.resolution,
+      );
+      screenShareFramerate.setValue(
+        next.framerate === DEFAULT ? d.framerate : Number(next.framerate),
+      );
+      screenShareCodec.setValue(
+        (next.codec === DEFAULT ? d.codec : next.codec) as VideoCodec,
+      );
+      advancedScreenShare.setValue(!allDefault);
+    },
+    [picks],
+  );
+
+  const items = (
+    field: keyof Picks,
+    options: { id: string; label: string }[],
+  ): ReactElement[] =>
+    options.map(({ id, label }) => (
+      <MenuItem
+        as="div"
+        hideChevron
+        key={id}
+        label={label}
+        role="menuitemradio"
+        aria-checked={picks[field] === id}
+        Icon={
+          <span inert>
+            <RadioInput checked={picks[field] === id} onChange={(): void => {}} />
+          </span>
+        }
+        onSelect={(e) => {
+          e.preventDefault();
+          pick(field, id);
+        }}
+      />
+    ));
+
+  return (
+    <div
+      className={classNames(styles.container, className, {
+        [styles.containerOpen]: menuOpen,
+      })}
+    >
+      <ShareScreenButton
+        size={size}
+        enabled={enabled}
+        onClick={onClick}
+        data-testid="incall_screenshare"
+      />
+      <Menu
+        className={styles.menu}
+        title="Screen share quality"
+        showTitle={false}
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        side="top"
+        collisionBoundary={rootElement}
+        collisionPadding={16}
+        trigger={
+          <Button
+            iconOnly
+            className={classNames(styles.menuButton, {
+              [styles.chevronIconOpen]: menuOpen,
+            })}
+            Icon={menuOpen ? ChevronUpIcon : ChevronDownIcon}
+            kind="tertiary"
+            size="lg"
+            aria-label="Screen share quality"
+          />
+        }
+      >
+        <MenuScrollArea>
+          <MenuScrollSection title="Resolution">
+            {items("resolution", RESOLUTIONS)}
+          </MenuScrollSection>
+          <MenuScrollSection title="Frame rate">
+            {items("framerate", FRAMERATES)}
+          </MenuScrollSection>
+          <MenuScrollSection title="Codec">
+            {items("codec", CODECS)}
+          </MenuScrollSection>
+          <MenuItem
+            as="div"
+            hideChevron
+            disabled
+            label={
+              enabled
+                ? "Applies the next time you start sharing."
+                : "Applies when you start sharing."
+            }
+            onSelect={(e) => e.preventDefault()}
+          />
+        </MenuScrollArea>
+      </Menu>
+    </div>
+  );
+};

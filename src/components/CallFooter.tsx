@@ -4,6 +4,7 @@ Copyright 2026 Element Creations Ltd.
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 import { type FC, type JSX, type Ref, useMemo } from "react";
 import classNames from "classnames";
@@ -12,7 +13,6 @@ import LogoMark from "../icons/LogoMark.svg?react";
 import LogoType from "../icons/LogoType.svg?react";
 import {
   EndCallButton,
-  ShareScreenButton,
   SettingsButton,
   ReactionToggleButton,
   LoudspeakerButton,
@@ -27,6 +27,7 @@ import { type LayoutSwitchViewModel } from "../state/LayoutSwitchViewModel";
 import { LayoutSwitch } from "../room/LayoutSwitch";
 import { type MediaMenuViewModel } from "./MediaMenuViewModel";
 import { MediaMenuButton } from "./MediaMenuButton";
+import { ScreenShareQualityMenu } from "./ScreenShareQualityMenu";
 
 export interface AudioOutputSwitcher {
   targetOutput: string;
@@ -151,13 +152,12 @@ export const CallFooter: FC<FooterProps> = ({
 
   if (toggleScreenSharing !== undefined) {
     buttons.push(
-      <ShareScreenButton
+      <ScreenShareQualityMenu
         size={buttonSize}
         key="share_screen"
         className={styles.shareScreen}
         enabled={sharingScreen ?? false}
         onClick={toggleScreenSharing}
-        data-testid="incall_screenshare"
       />,
     );
   }
