@@ -51,6 +51,7 @@ import {
 import { MatrixRTCError } from "../../errors";
 import { facingModeOf } from "../../utils/facingMode";
 import { toLivekitProcessor, type LivekitProcessor } from "./videoProcessor";
+import { VolumeBoost } from "./volumeBoost";
 
 export const mediaSources: Record<Track.Source, MediaSource> = {
   [Track.Source.Microphone]: "microphone",
@@ -86,21 +87,32 @@ export function createLivekitMediaTrack(
   let audioContext: AudioContext | undefined;
   let audioPlugins: AudioNode[] = [];
   let volume: number | undefined;
+  const boost = new VolumeBoost();
   const applyAudioSettings = (track: Track | undefined): void => {
     if (!(track instanceof RemoteAudioTrack)) return;
+    // Above 1 the elements stay at full volume and are given amplified audio
+    // instead, unless playback already goes through Web Audio (the earpiece),
+    // whose own gain can go higher
+    const boosting =
+      audioContext === undefined && volume !== undefined && volume > 1;
+    if (boosting) track.setVolume(1);
+    else boost.stop();
     track.setAudioContext(audioContext);
     track.setWebAudioPlugins(audioPlugins);
-    if (volume !== undefined) track.setVolume(volume);
+    if (boosting) boost.set(track.mediaStreamTrack, attached, volume!);
+    else if (volume !== undefined) track.setVolume(volume);
   };
 
   let current = track$.value;
   track$.pipe(scope.bind()).subscribe((track) => {
+    boost.stop();
     for (const element of attached) current?.detach(element);
     current = track;
-    applyAudioSettings(track);
     for (const element of attached) track?.attach(element);
+    applyAudioSettings(track);
   });
   scope.onEnd(() => {
+    boost.stop();
     for (const element of attached) current?.detach(element);
     attached.clear();
   });
@@ -124,10 +136,13 @@ export function createLivekitMediaTrack(
       if (attached.has(element)) return;
       attached.add(element);
       current?.attach(element);
+      if (volume !== undefined && volume > 1) applyAudioSettings(current);
     },
     detach: (element) => {
       if (!attached.delete(element)) return;
+      boost.release(element);
       current?.detach(element);
+      if (attached.size === 0) boost.stop();
     },
   };
 

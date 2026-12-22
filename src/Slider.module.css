@@ -29,7 +29,7 @@ Please see LICENSE in the repository root for full details.
 }
 
 .highlight {
-  background: var(--cpd-color-bg-action-primary-rest);
+  background: var(--slider-color, var(--cpd-color-bg-action-primary-rest));
   position: absolute;
   block-size: 100%;
   border-radius: var(--cpd-radius-pill-effect);
@@ -45,7 +45,7 @@ Please see LICENSE in the repository root for full details.
   block-size: var(--cpd-space-4x);
   inline-size: var(--cpd-space-4x);
   border-radius: var(--cpd-radius-pill-effect);
-  background: var(--cpd-color-bg-action-primary-rest);
+  background: var(--slider-color, var(--cpd-color-bg-action-primary-rest));
   box-shadow: 0 0 0 2px var(--cpd-color-bg-canvas-default);
   cursor: pointer;
   transition: background-color ease 0.15s;

@@ -387,14 +387,18 @@ const RemoteUserMediaTile: FC<RemoteUserMediaTileProps> = ({
           {/* TODO: Figure out how to make this slider keyboard accessible */}
           <MenuItem as="div" Icon={VolumeIcon} label={null} onSelect={null}>
             <Slider
-              className={styles.volumeSlider}
+              className={classNames(styles.volumeSlider, {
+                [styles.volumeBoosted]:
+                  playbackVolume > 1 && playbackVolume <= 2,
+                [styles.volumeMaxed]: playbackVolume > 2,
+              })}
               label={t("video_tile.volume")}
               value={playbackVolume}
               onValueChange={vm.adjustPlaybackVolume}
               onValueCommit={vm.commitPlaybackVolume}
               min={0}
-              max={1}
-              step={0.01}
+              max={3}
+              step={0.05}
             />
           </MenuItem>
         </>

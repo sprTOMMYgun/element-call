@@ -132,6 +132,7 @@ export interface AudioMediaTrack extends MediaTrack {
   audioLevel$: Behavior<number>;
   /** Route playback through Web Audio, for earpiece pan and gain. Undefined resets. */
   setAudioContext(ctx: AudioContext | undefined, plugins?: AudioNode[]): void;
+  /** How loud to play the track: 1 is unchanged, above 1 amplifies it. */
   setVolume(volume: number): void;
 }
 

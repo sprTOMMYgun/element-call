@@ -94,6 +94,16 @@ borders don't support gradients */
   width: 100%;
 }
 
+/* Above 100% */
+.volumeBoosted {
+  --slider-color: var(--cpd-color-yellow-800);
+}
+
+/* Above 200% */
+.volumeMaxed {
+  --slider-color: var(--cpd-color-red-900);
+}
+
 .tile .switchCamera {
   opacity: 1;
   background: var(--cpd-color-bg-action-secondary-rest);

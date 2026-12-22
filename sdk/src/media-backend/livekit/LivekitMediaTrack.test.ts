@@ -30,6 +30,7 @@ import {
   createLivekitMediaTrack,
   createLocalLivekitMediaTrack,
 } from "./LivekitMediaTrack";
+import { VolumeBoost } from "./volumeBoost";
 
 describe("createLivekitMediaTrack", () => {
   let scope: ObservableScope;
@@ -120,6 +121,34 @@ describe("createLivekitMediaTrack", () => {
     ) as AudioMediaTrack;
     track.setVolume(0.5);
     expect(publication.track!.setVolume).toHaveBeenCalledWith(0.5);
+  });
+
+  it("amplifies above 100% without asking the elements for more than 1", () => {
+    const set = vi.spyOn(VolumeBoost.prototype, "set").mockReturnValue();
+    const stop = vi.spyOn(VolumeBoost.prototype, "stop");
+    const { participant, publication, room } = fakes({
+      kind: Track.Kind.Audio,
+    });
+    const track = createLivekitMediaTrack(
+      scope,
+      participant,
+      publication as unknown as TrackPublication,
+      room,
+    ) as AudioMediaTrack;
+    track.setVolume(3);
+    expect(set.mock.lastCall?.[2]).toBe(3);
+    expect(publication.track!.setVolume).toHaveBeenLastCalledWith(1);
+    stop.mockClear();
+    track.setVolume(0.5);
+    expect(stop).toHaveBeenCalled();
+    expect(publication.track!.setVolume).toHaveBeenLastCalledWith(0.5);
+    // Earpiece playback has a gain of its own
+    set.mockClear();
+    track.setAudioContext({} as AudioContext);
+    track.setVolume(2);
+    expect(set).not.toHaveBeenCalled();
+    expect(publication.track!.setVolume).toHaveBeenLastCalledWith(2);
+    vi.restoreAllMocks();
   });
 
   it("is active while the member speaks and the track is not muted", () => {

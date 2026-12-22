@@ -39,3 +39,12 @@ Example `config.json`:
 
 Note: browsers only capture stereo from a microphone when echo cancellation is turned off
 (Settings → Developer → audio processing).
+
+## Louder people (22 Dec 2026)
+
+The existing volume slider in a person's tile menu goes up to 300%, yellow above 100% and red
+above 200% (`src/tile/GridTile.tsx`, `src/tile/GridTile.module.css`, `src/Slider.module.css`).
+Above 100% that person's audio is amplified with Web Audio and handed back to the same audio
+element (`sdk/src/media-backend/livekit/volumeBoost.ts`, used by `LivekitMediaTrack.ts`), so
+muting and output device selection keep working. At 100% or below playback is unchanged.
+The screen share volume slider is not changed.
