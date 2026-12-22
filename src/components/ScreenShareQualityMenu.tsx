@@ -42,23 +42,18 @@ import {
 } from "../settings/settings";
 import { useRootElement } from "../RootElementContext";
 
-const DEFAULT = "default";
-
 const RESOLUTIONS: { id: string; label: string }[] = [
-  { id: DEFAULT, label: "Server default" },
   { id: "3840x2160", label: "4K (2160p)" },
   { id: "2560x1440", label: "1440p" },
   { id: "1920x1080", label: "1080p" },
   { id: "1280x720", label: "720p" },
 ];
 const FRAMERATES: { id: string; label: string }[] = [
-  { id: DEFAULT, label: "Server default" },
   { id: "60", label: "60 fps" },
   { id: "30", label: "30 fps" },
   { id: "15", label: "15 fps" },
 ];
 const CODECS: { id: string; label: string }[] = [
-  { id: DEFAULT, label: "Server default" },
   { id: "vp8", label: "VP8" },
   { id: "vp9", label: "VP9" },
   { id: "h264", label: "H.264" },
@@ -90,55 +85,71 @@ interface Picks {
   codec: string;
 }
 
+/** The server's choices in the same form as Picks. */
+function defaultPicks(d: Defaults): Picks {
+  return {
+    resolution: d.resolution,
+    framerate: String(d.framerate),
+    codec: d.codec,
+  };
+}
+
 /**
- * The choices, read from and written to the same settings as Settings →
- * Developer → Advanced screen share, so the two always agree. "Server default"
- * means "whatever config.json says"; all three on it switches the advanced
- * settings off.
+ * The choices in effect, read from and written to the same settings as
+ * Settings → Developer → Advanced screen share, so the two always agree.
+ * Choosing the server's value for all three switches the advanced settings off,
+ * so config.json is in charge again.
  */
-function useQualityPicks(): [Picks, (field: keyof Picks, value: string) => void] {
+function useQualityPicks(): [
+  Picks,
+  Picks,
+  (field: keyof Picks, value: string) => void,
+] {
   const [advanced] = useSetting(advancedScreenShare);
   const [resolution] = useSetting(screenShareResolution);
   const [framerate] = useSetting(screenShareFramerate);
   const [codec] = useSetting(screenShareCodec);
 
-  const defaults = serverDefaults();
-  const picks: Picks = {
-    resolution:
-      advanced && resolution !== defaults.resolution ? resolution : DEFAULT,
-    framerate:
-      advanced && framerate !== defaults.framerate
-        ? String(framerate)
-        : DEFAULT,
-    codec: advanced && codec !== defaults.codec ? codec : DEFAULT,
-  };
+  const defaults = defaultPicks(serverDefaults());
+  const picks: Picks = advanced
+    ? { resolution, framerate: String(framerate), codec }
+    : defaults;
 
   const pick = useCallback(
     (field: keyof Picks, value: string): void => {
       const d = serverDefaults();
+      const dp = defaultPicks(d);
       const next = { ...picks, [field]: value };
       const allDefault =
-        next.resolution === DEFAULT &&
-        next.framerate === DEFAULT &&
-        next.codec === DEFAULT;
+        next.resolution === dp.resolution &&
+        next.framerate === dp.framerate &&
+        next.codec === dp.codec;
       if (!advancedScreenShare.getValue() && !allDefault) {
         // Turning the advanced settings on: start from the server's bitrate.
         screenShareBitrate.setValue(d.bitrate);
       }
-      screenShareResolution.setValue(
-        next.resolution === DEFAULT ? d.resolution : next.resolution,
-      );
-      screenShareFramerate.setValue(
-        next.framerate === DEFAULT ? d.framerate : Number(next.framerate),
-      );
-      screenShareCodec.setValue(
-        (next.codec === DEFAULT ? d.codec : next.codec) as VideoCodec,
-      );
+      screenShareResolution.setValue(next.resolution);
+      screenShareFramerate.setValue(Number(next.framerate));
+      screenShareCodec.setValue(next.codec as VideoCodec);
       advancedScreenShare.setValue(!allDefault);
     },
     [picks],
   );
-  return [picks, pick];
+  return [picks, defaults, pick];
+}
+
+/** Adds the server's own value if it isn't in the list, and marks it. */
+function withDefault(
+  options: { id: string; label: string }[],
+  defaultId: string,
+  labelFor: (id: string) => string,
+): { id: string; label: string }[] {
+  const list = options.some((o) => o.id === defaultId)
+    ? options
+    : [{ id: defaultId, label: labelFor(defaultId) }, ...options];
+  return list.map((o) =>
+    o.id === defaultId ? { ...o, label: `${o.label} (Server default)` } : o,
+  );
 }
 
 /** The menu itself, around whatever trigger it is given. */
@@ -149,7 +160,7 @@ const QualityMenu: FC<{
   trigger: ReactNode;
 }> = ({ open, onOpenChange, sharing, trigger }) => {
   const rootElement = useRootElement();
-  const [picks, pick] = useQualityPicks();
+  const [picks, defaults, pick] = useQualityPicks();
 
   const items = (
     field: keyof Picks,
@@ -190,13 +201,22 @@ const QualityMenu: FC<{
     >
       <MenuScrollArea>
         <MenuScrollSection title="Resolution">
-          {items("resolution", RESOLUTIONS)}
+          {items(
+            "resolution",
+            withDefault(RESOLUTIONS, defaults.resolution, (id) => `${id.split("x")[1]}p`),
+          )}
         </MenuScrollSection>
         <MenuScrollSection title="Frame rate">
-          {items("framerate", FRAMERATES)}
+          {items(
+            "framerate",
+            withDefault(FRAMERATES, defaults.framerate, (id) => `${id} fps`),
+          )}
         </MenuScrollSection>
         <MenuScrollSection title="Codec">
-          {items("codec", CODECS)}
+          {items(
+            "codec",
+            withDefault(CODECS, defaults.codec, (id) => id.toUpperCase()),
+          )}
         </MenuScrollSection>
         <MenuItem
           as="div"
