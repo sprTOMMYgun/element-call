@@ -1,0 +1,30 @@
+# Modifications in this fork
+
+This is a modified version of [Element Call](https://github.com/element-hq/element-call), based on the
+official **v0.29.0** release. It is licensed under the same terms as the original (AGPL-3.0-only, see LICENSE-AGPL-3.0).
+
+Changed on 22 December 2026. Every change is opt-in via `config.json`. Without the new options, it behaves like
+the official release.
+
+| File | Change |
+|---|---|
+| src/config/ConfigOptions.ts | The app's copy of the same options (for type checking) |
+| sdk/src/config.ts | New options `media_quality.audio` (`max_bitrate`, `stereo`, `dtx`) and `media_quality.simulcast` |
+| sdk/src/media-backend/livekit/livekitOptions.ts | Uses those options for the audio preset, stereo, DTX and simulcast |
+| sdk/src/media-api.ts | Microphone capture settings can include `channelCount` |
+| src/room/InCallView.tsx | Captures the microphone in stereo when `media_quality.audio.stereo` is on |
+| src/settings/PreferencesSettingsTab.tsx | Shows a link to this source code when built with `VITE_SOURCE_URL` |
+
+Example `config.json`:
+
+```json
+{
+  "media_quality": {
+    "audio": { "max_bitrate": 510000, "stereo": true },
+    "simulcast": false
+  }
+}
+```
+
+Note: browsers only capture stereo from a microphone when echo cancellation is turned off
+(Settings → Developer → audio processing).

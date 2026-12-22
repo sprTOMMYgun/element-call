@@ -4,6 +4,7 @@ Copyright 2023, 2024 New Vector Ltd.
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 import {
   AudioPresets,
@@ -84,14 +85,19 @@ function buildPublishOptions(
     );
   }
 
+  const audioConf = mediaQuality?.audio;
+  const stereo = audioConf?.stereo ?? false;
+
   return {
-    audioPreset: AudioPresets.music,
-    dtx: true,
+    audioPreset: audioConf?.max_bitrate
+      ? { maxBitrate: audioConf.max_bitrate }
+      : AudioPresets.music,
+    dtx: audioConf?.dtx ?? !stereo,
     // disable red because the livekit server strips out red packets for clients
     // that don't support it (firefox) but of course that doesn't work with e2ee.
     red: false,
-    forceStereo: false,
-    simulcast: true,
+    forceStereo: stereo,
+    simulcast: mediaQuality?.simulcast ?? true,
     videoSimulcastLayers: videoSimulcastLayers as VideoPreset[],
     screenShareEncoding,
     ...(screenShareSimulcastLayers && {

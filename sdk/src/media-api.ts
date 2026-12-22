@@ -4,6 +4,7 @@ Copyright 2026 Element Creations Ltd.
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 /**
  * The public media types of the SDK: what a member publishes, the tracks it
@@ -19,6 +20,8 @@ export interface AudioCaptureSettings {
   echoCancellation?: boolean;
   noiseSuppression?: boolean;
   autoGainControl?: boolean;
+  /** Number of microphone channels to capture (2 for stereo). */
+  channelCount?: number;
 }
 
 export type VideoCodec = "vp8" | "h264" | "vp9" | "av1" | "h265";

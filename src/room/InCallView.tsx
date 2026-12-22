@@ -4,6 +4,7 @@ Copyright 2022-2024 New Vector Ltd.
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 import { type MatrixClient, type Room as MatrixRoom } from "matrix-js-sdk";
 import {
@@ -791,6 +792,7 @@ export function captureSettings(): CaptureSettings {
       echoCancellation: echoCancellationSetting.getValue(),
       noiseSuppression: noiseSuppressionSetting.getValue(),
       autoGainControl: autoGainControlSetting.getValue(),
+      ...(config.media_quality?.audio?.stereo && { channelCount: 2 }),
     },
     camera: cameraSettings,
     screenShare: screenShareSettings,

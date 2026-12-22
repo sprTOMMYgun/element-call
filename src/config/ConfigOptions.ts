@@ -5,6 +5,7 @@ Copyright 2026 Element Creations Ltd.
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 import { MatrixRTCMode } from "@element-hq/matrixrtc-sdk";
 
@@ -124,6 +125,29 @@ export interface ConfigOptions {
      * @default "vp8"
      */
     video_codec?: "vp8" | "vp9" | "h264" | "av1";
+
+    /**
+     * Microphone audio (Opus).
+     * @default LiveKit's "music" preset (48 kbps), mono, DTX on
+     */
+    audio?: {
+      /** Max bitrate in bits per second. Opus allows up to 510000. */
+      max_bitrate?: number;
+      /**
+       * Capture and send stereo. Browsers only capture stereo from the
+       * microphone with echo cancellation turned off. @default false
+       */
+      stereo?: boolean;
+      /** Send (almost) nothing during silence. @default true, or false when stereo is on */
+      dtx?: boolean;
+    };
+
+    /**
+     * Send several quality copies of each video track (simulcast). Set false
+     * to send a single copy, which lets browsers use hardware encoders.
+     * @default true
+     */
+    simulcast?: boolean;
 
     /**
      * Camera video settings.
@@ -254,7 +278,8 @@ export interface ResolvedConfigOptions extends ConfigOptions {
   ssla: string;
   media_quality: Required<
     Pick<NonNullable<ConfigOptions["media_quality"]>, "video_codec">
-  > & {
+  > &
+    Pick<NonNullable<ConfigOptions["media_quality"]>, "audio" | "simulcast"> & {
     video: Required<
       Pick<
         NonNullable<NonNullable<ConfigOptions["media_quality"]>["video"]>,

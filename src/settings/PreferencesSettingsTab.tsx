@@ -4,6 +4,7 @@ Copyright 2024 New Vector Ltd.
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
+// Modified 22 Dec 2026 (Panzermaus): see MODIFICATIONS.md
 
 import { type ChangeEvent, type FC } from "react";
 import { useTranslation } from "react-i18next";
@@ -42,6 +43,18 @@ export const PreferencesSettingsTab: FC = () => {
   return (
     <div>
       <Text>{t("settings.preferences_tab.introduction")}</Text>
+      {import.meta.env.VITE_SOURCE_URL && (
+        <Text size="sm">
+          This is a modified version of Element Call. Source code:{" "}
+          <a
+            href={import.meta.env.VITE_SOURCE_URL as string}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {import.meta.env.VITE_SOURCE_URL as string}
+          </a>
+        </Text>
+      )}
       <FieldRow>
         <InputField
           id="showHandRaisedTimer"
