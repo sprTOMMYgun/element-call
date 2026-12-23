@@ -8,6 +8,7 @@ Please see LICENSE in the repository root for full details.
 
 import {
   type FC,
+  type PointerEvent,
   type ReactElement,
   useCallback,
   useEffect,
@@ -169,6 +170,8 @@ const SoundboardMenu: FC<{
   const [sounds, setSounds] = useState<Sound[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [playMessage, setPlayMessage] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const searchInput = useRef<HTMLInputElement | null>(null);
   const [volume, setVolume] = useSetting(soundboardVolumeSetting);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
@@ -194,12 +197,26 @@ const SoundboardMenu: FC<{
     if (o) {
       primeInputMeter();
       setPlayMessage(null);
+      setSearch("");
       void refresh();
     }
     onOpenChange(o);
   };
 
   report = setPlayMessage;
+
+  // Every word typed has to be somewhere in the name
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = sounds?.filter((sound) => {
+    const soundName = sound.name.toLowerCase();
+    return words.every((word) => soundName.includes(word));
+  });
+
+  // The menu moves the focus to whatever the mouse passes over, which would
+  // take it out of the search box in the middle of typing.
+  const keepSearchFocus = (e: PointerEvent): void => {
+    if (document.activeElement === searchInput.current) e.preventDefault();
+  };
 
   const play = (sound: Sound): void => {
     setPlayMessage(null);
@@ -293,12 +310,33 @@ const SoundboardMenu: FC<{
           {sounds?.length === 0 && (
             <MenuItem as="div" hideChevron disabled label="No sounds yet: upload one below." onSelect={(e) => e.preventDefault()} />
           )}
-          {sounds?.map((sound) => (
+          {sounds && sounds.length > 0 && (
+            <div
+              role="search"
+              className={styles.uploadRow}
+              onKeyDown={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <input
+                ref={searchInput}
+                type="search"
+                className={styles.uploadName}
+                value={search}
+                placeholder="Search sounds"
+                aria-label="Search sounds"
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {matches?.length === 0 && <span>No sounds match your search.</span>}
+            </div>
+          )}
+          {matches?.map((sound) => (
             <MenuItem
               as="div"
               hideChevron
               key={sound.id}
               label={`▶ ${sound.name}`}
+              onPointerMove={keepSearchFocus}
+              onPointerLeave={keepSearchFocus}
               onSelect={(e) => {
                 e.preventDefault();
                 play(sound);
@@ -329,6 +367,8 @@ const SoundboardMenu: FC<{
             as="div"
             hideChevron
             kind="critical"
+            onPointerMove={keepSearchFocus}
+            onPointerLeave={keepSearchFocus}
             label={
               queuedCount > 0
                 ? `■ Stop all sounds for everyone (${queuedCount} in your queue)`
