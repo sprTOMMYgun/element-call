@@ -258,6 +258,19 @@ const SoundboardMenu: FC<{
   const [busy, setBusy] = useState(false);
   const [queuedCount, setQueuedCount] = useState(0);
   setQueued = setQueuedCount;
+  // Listening to a file before uploading it: an ordinary audio element, so only
+  // you hear it and nothing goes into the microphone
+  const preview = useRef<HTMLAudioElement | null>(null);
+  const [previewing, setPreviewing] = useState<number | null>(null);
+  const stopPreview = useCallback((): void => {
+    const audio = preview.current;
+    if (!audio) return;
+    preview.current = null;
+    audio.pause();
+    URL.revokeObjectURL(audio.src);
+    setPreviewing(null);
+  }, []);
+  useEffect(() => stopPreview, [stopPreview]);
   const uploadRow = useRef<HTMLDivElement | null>(null);
   // The uploads are below the sounds, out of sight when there are many
   const showUploads = useRef(false);
@@ -286,7 +299,7 @@ const SoundboardMenu: FC<{
       setPlayMessage(null);
       setSearch("");
       void refresh();
-    }
+    } else stopPreview();
     onOpenChange(o);
   };
 
@@ -359,12 +372,33 @@ const SoundboardMenu: FC<{
     setPending((current) =>
       current.map((p) => (p.id === id ? { ...p, ...changes } : p)),
     );
-  const discard = (id: number): void =>
+  const discard = (id: number): void => {
+    if (id === previewing) stopPreview();
     setPending((current) => current.filter((p) => p.id !== id));
+  };
+
+  const togglePreview = ({ id, file }: PendingUpload): void => {
+    stopPreview();
+    if (id === previewing) return;
+    const audio = new Audio(URL.createObjectURL(file));
+    audio.volume = volume;
+    audio.onended = (): void => {
+      if (preview.current === audio) stopPreview();
+    };
+    preview.current = audio;
+    setPreviewing(id);
+    audio.play().catch((e: unknown) => {
+      // Stopping it before it got going isn't a problem to report
+      if (preview.current !== audio) return;
+      stopPreview();
+      change(id, { error: e instanceof Error ? e.message : String(e) });
+    });
+  };
 
   const uploadAll = async (): Promise<void> => {
     const waiting = pending.filter((p) => p.name.trim());
     if (waiting.length === 0) return;
+    stopPreview();
     setBusy(true);
     setMessages([]);
     let uploaded = 0;
@@ -564,6 +598,20 @@ const SoundboardMenu: FC<{
             {pending.map((p) => (
               <div key={p.id}>
                 <div className={styles.pendingRow}>
+                  <button
+                    type="button"
+                    className={styles.previewButton}
+                    disabled={busy}
+                    aria-label={`${previewing === p.id ? "Stop" : "Play"} ${p.file.name}`}
+                    title={
+                      previewing === p.id
+                        ? "Stop"
+                        : `Play ${p.file.name} (only you hear it)`
+                    }
+                    onClick={() => togglePreview(p)}
+                  >
+                    {previewing === p.id ? "■" : "▶"}
+                  </button>
                   <input
                     type="text"
                     className={styles.uploadName}

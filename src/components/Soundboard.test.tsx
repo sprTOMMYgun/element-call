@@ -11,8 +11,13 @@ import userEvent from "@testing-library/user-event";
 import { TooltipProvider } from "@vector-im/compound-web";
 import { type MatrixClient } from "matrix-js-sdk";
 
+import { playIntoMicrophone } from "@element-hq/matrixrtc-sdk";
 import { SoundboardButton } from "./Soundboard";
 
+vi.mock("@element-hq/matrixrtc-sdk", async (original) => ({
+  ...(await original<object>()),
+  playIntoMicrophone: vi.fn(),
+}));
 vi.mock("../audio/inputSensitivity", () => ({ primeInputMeter: vi.fn() }));
 
 const client = {
@@ -140,6 +145,28 @@ it("uploads several files dropped on the button at the same time", async () => {
   expect(button.className).not.toMatch(/dropTarget/);
 
   await screen.findByText(/Can't add "long.mp3": it is 8.00 s long/);
+
+  // Listening first: one at a time, and nothing goes into the microphone
+  const played: string[] = [];
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(
+    async function (this: HTMLMediaElement) {
+      played.push(this.src);
+      return Promise.resolve();
+    },
+  );
+  const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue();
+  URL.createObjectURL = (f): string => `blob:${(f as File).name}`;
+  URL.revokeObjectURL = vi.fn();
+  await user.click(screen.getByRole("button", { name: "Play one.mp3" }));
+  await user.click(screen.getByRole("button", { name: "Play two.ogg" }));
+  expect(played).toEqual(["blob:one.mp3", "blob:two.ogg"]);
+  expect(pause).toHaveBeenCalledTimes(1);
+  screen.getByRole("button", { name: "Play one.mp3" });
+  await user.click(screen.getByRole("button", { name: "Stop two.ogg" }));
+  expect(pause).toHaveBeenCalledTimes(2);
+  screen.getByRole("button", { name: "Play two.ogg" });
+  expect(playIntoMicrophone).not.toHaveBeenCalled();
+
   const name = screen.getByRole("textbox", { name: "Name for two.ogg" });
   await user.clear(name);
   await user.type(name, "Second");

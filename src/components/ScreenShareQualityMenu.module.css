@@ -120,6 +120,23 @@ Please see LICENSE in the repository root for full details.
   gap: var(--cpd-space-1x);
 }
 
+.previewButton {
+  border: none;
+  background: transparent;
+  color: var(--cpd-color-icon-primary);
+  font: var(--cpd-font-body-md-regular);
+  cursor: pointer;
+  /* The same width for ▶ and ■, so the name next to it doesn't shift */
+  inline-size: 32px;
+  flex-shrink: 0;
+  padding: var(--cpd-space-1x) 0;
+  border-radius: var(--cpd-radius-pill-effect);
+}
+
+.previewButton:hover {
+  background: var(--cpd-color-bg-subtle-secondary);
+}
+
 .pendingRow .uploadName {
   flex: 1;
   min-inline-size: 0;
