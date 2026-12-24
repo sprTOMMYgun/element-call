@@ -9,7 +9,6 @@ Please see LICENSE in the repository root for full details.
 import {
   type FC,
   type PointerEvent,
-  type ReactElement,
   useCallback,
   useEffect,
   useRef,
@@ -26,6 +25,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
+import classNames from "classnames";
 import { type MatrixClient } from "matrix-js-sdk";
 import {
   onSoundboardMessage,
@@ -46,6 +46,88 @@ const MAX_BYTES = 1024 * 1024;
 // Like Discord: "5 second" clips often run a little over (MP3 padding).
 const MAX_SECONDS = 5.2;
 const MAX_NAME = 32;
+/** How many files are sent at the same time. */
+const PARALLEL_UPLOADS = 4;
+
+/** A file waiting to be uploaded under the name shown (and editable). */
+interface PendingUpload {
+  id: number;
+  file: File;
+  name: string;
+  error?: string;
+}
+let nextPendingId = 0;
+
+/** Why a file can't go on the soundboard, or null if it can. */
+async function problemWith(file: File): Promise<string | null> {
+  if (file.size > MAX_BYTES)
+    return `it is ${(file.size / 1024 / 1024).toFixed(2)} MB; the limit is 1 MB.`;
+  try {
+    const audio = await decode(await file.arrayBuffer());
+    if (audio.duration > MAX_SECONDS)
+      return `it is ${audio.duration.toFixed(2)} s long; the limit is ${MAX_SECONDS} s.`;
+  } catch {
+    return "it doesn't look like audio this browser can play.";
+  }
+  return null;
+}
+
+/**
+ * Lets files be dropped on the Soundboard button. (The menu can't be the
+ * target: it closes as soon as you switch to the window with the files.)
+ * Returns whether files are being dragged over the call.
+ */
+function useDroppedFiles(onFiles: (files: File[]) => void): boolean {
+  const [dragging, setDragging] = useState(false);
+  const latest = useRef(onFiles);
+  useEffect(() => {
+    latest.current = onFiles;
+  });
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const end = (): void => {
+      clearTimeout(timer);
+      setDragging(false);
+    };
+    // File inputs take drops by themselves
+    const ours = (e: DragEvent): boolean =>
+      !!e.dataTransfer?.types.includes("Files") &&
+      !(e.target instanceof HTMLInputElement && e.target.type === "file");
+    const onButton = (e: DragEvent): boolean =>
+      e.target instanceof Element &&
+      e.target.closest("[data-soundboard-drop]") !== null;
+    const over = (e: DragEvent): void => {
+      if (!ours(e)) return;
+      // Also when the button is missed: the browser would otherwise open the
+      // file in place of the call
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = onButton(e) ? "copy" : "none";
+      setDragging(true);
+      // Repeats for as long as the drag is over the call, even when still
+      clearTimeout(timer);
+      timer = setTimeout(end, 1000);
+    };
+    const leave = (e: DragEvent): void => {
+      if (e.relatedTarget === null) end();
+    };
+    const drop = (e: DragEvent): void => {
+      end();
+      if (!ours(e)) return;
+      e.preventDefault();
+      if (onButton(e)) latest.current([...e.dataTransfer!.files]);
+    };
+    document.addEventListener("dragover", over);
+    document.addEventListener("dragleave", leave);
+    document.addEventListener("drop", drop);
+    return (): void => {
+      clearTimeout(timer);
+      document.removeEventListener("dragover", over);
+      document.removeEventListener("dragleave", leave);
+      document.removeEventListener("drop", drop);
+    };
+  }, []);
+  return dragging;
+}
 
 interface Sound {
   id: string;
@@ -157,28 +239,33 @@ function stopAllLocal(): void {
 /**
  * The shared soundboard: play sounds into your microphone so everyone in the
  * call hears them (your clicks queue up and play one after another), stop all
- * sounds for everyone, upload your own (up to 5.2 seconds, 1 MB), and delete
- * your own.
+ * sounds for everyone, upload your own (up to 5.2 seconds, 1 MB; several at
+ * once, from the file picker or dropped on the button), and delete your own.
  */
 const SoundboardMenu: FC<{
   client: MatrixClient;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  trigger: ReactElement;
-}> = ({ client, open, onOpenChange, trigger }) => {
+}> = ({ client, open, onOpenChange }) => {
   const rootElement = useRootElement();
   const [sounds, setSounds] = useState<Sound[] | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [messages, setMessages] = useState<string[]>([]);
   const [playMessage, setPlayMessage] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const searchInput = useRef<HTMLInputElement | null>(null);
   const [volume, setVolume] = useSetting(soundboardVolumeSetting);
-  const [file, setFile] = useState<File | null>(null);
-  const [name, setName] = useState("");
+  const [pending, setPending] = useState<PendingUpload[]>([]);
   const [busy, setBusy] = useState(false);
   const [queuedCount, setQueuedCount] = useState(0);
   setQueued = setQueuedCount;
-  const fileInput = useRef<HTMLInputElement | null>(null);
+  const uploadRow = useRef<HTMLDivElement | null>(null);
+  // The uploads are below the sounds, out of sight when there are many
+  const showUploads = useRef(false);
+  useEffect(() => {
+    if (!open || !showUploads.current || !uploadRow.current) return;
+    showUploads.current = false;
+    uploadRow.current.scrollIntoView?.({ block: "end" });
+  }, [open, pending, messages]);
   // The file picker takes the focus, which the menu reads as a click
   // elsewhere; it is held open until the picker is done.
   const choosingFile = useRef(false);
@@ -244,50 +331,84 @@ const SoundboardMenu: FC<{
     }
   };
 
-  const choose = async (f: File | undefined): Promise<void> => {
-    setFile(null);
-    setMessage(null);
-    if (!f) return;
-    if (f.size > MAX_BYTES) {
-      setMessage(`That file is ${(f.size / 1024 / 1024).toFixed(2)} MB; the limit is 1 MB.`);
-      return;
-    }
-    try {
-      const audio = await decode(await f.arrayBuffer());
-      if (audio.duration > MAX_SECONDS) {
-        setMessage(
-          `That sound is ${audio.duration.toFixed(2)} s long; the limit is ${MAX_SECONDS} s. Trim it a little and try again.`,
-        );
-        return;
-      }
-    } catch {
-      setMessage("That file doesn't look like audio this browser can play.");
-      return;
-    }
-    setFile(f);
-    setName(f.name.replace(/\.[^.]+$/, "").slice(0, MAX_NAME));
+  const addFiles = async (files: File[]): Promise<void> => {
+    if (files.length === 0) return;
+    setMessages([`Checking ${files.length === 1 ? "1 file" : `${files.length} files`}…`]);
+    const checked = await Promise.all(
+      files.map(async (file) => ({ file, problem: await problemWith(file) })),
+    );
+    showUploads.current = true;
+    setPending((current) => [
+      ...current,
+      ...checked
+        .filter(({ problem }) => problem === null)
+        .map(({ file }) => ({
+          id: nextPendingId++,
+          file,
+          name: file.name.replace(/\.[^.]+$/, "").slice(0, MAX_NAME),
+        })),
+    ]);
+    setMessages(
+      checked
+        .filter(({ problem }) => problem !== null)
+        .map(({ file, problem }) => `Can't add "${file.name}": ${problem}`),
+    );
   };
 
-  const upload = async (): Promise<void> => {
-    if (!file || !name.trim()) return;
+  const change = (id: number, changes: Partial<PendingUpload>): void =>
+    setPending((current) =>
+      current.map((p) => (p.id === id ? { ...p, ...changes } : p)),
+    );
+  const discard = (id: number): void =>
+    setPending((current) => current.filter((p) => p.id !== id));
+
+  const uploadAll = async (): Promise<void> => {
+    const waiting = pending.filter((p) => p.name.trim());
+    if (waiting.length === 0) return;
     setBusy(true);
+    setMessages([]);
+    let uploaded = 0;
+    const worker = async (): Promise<void> => {
+      for (let p = waiting.shift(); p; p = waiting.shift()) {
+        const { id, file, name } = p;
+        try {
+          await api(client, "/sounds", {
+            method: "POST",
+            headers: { "X-Sound-Name": encodeURIComponent(name.trim()) },
+            body: file,
+          });
+          uploaded++;
+          discard(id);
+        } catch (e) {
+          // It stays in the list, to be tried again
+          change(id, { error: e instanceof Error ? e.message : String(e) });
+        }
+      }
+    };
     try {
-      await api(client, "/sounds", {
-        method: "POST",
-        headers: { "X-Sound-Name": encodeURIComponent(name.trim()) },
-        body: file,
-      });
-      setFile(null);
-      setName("");
-      if (fileInput.current) fileInput.current.value = "";
+      // Fetched once here, rather than by every upload at the same time
+      await openIdToken(client);
+      await Promise.all(Array.from({ length: PARALLEL_UPLOADS }, worker));
       await refresh();
-      setMessage("Uploaded.");
+      if (uploaded > 0)
+        setMessages([
+          uploaded === 1 ? "Uploaded 1 sound." : `Uploaded ${uploaded} sounds.`,
+        ]);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setMessages([e instanceof Error ? e.message : String(e)]);
     } finally {
       setBusy(false);
     }
   };
+
+  const dragging = useDroppedFiles((files) => {
+    window.focus();
+    setPlayMessage(null);
+    setSearch("");
+    void refresh();
+    onOpenChange(true);
+    void addFiles(files);
+  });
 
   return (
     <Menu
@@ -300,7 +421,20 @@ const SoundboardMenu: FC<{
       align="end"
       collisionBoundary={rootElement}
       collisionPadding={16}
-      trigger={trigger}
+      trigger={
+        <Button
+          kind={dragging ? "primary" : "secondary"}
+          size="md"
+          Icon={open ? ChevronUpIcon : ChevronDownIcon}
+          className={classNames(styles.overlayButton, {
+            [styles.dropTarget]: dragging,
+          })}
+          data-testid="soundboard_button"
+          data-soundboard-drop
+        >
+          {dragging ? "Drop sounds here" : "Soundboard"}
+        </Button>
+      }
     >
       <MenuScrollArea>
         <MenuScrollSection title="Sounds">
@@ -396,15 +530,15 @@ const SoundboardMenu: FC<{
             />
           </div>
         </MenuScrollSection>
-        <MenuScrollSection title="Upload a sound (5 seconds, 1 MB max)">
+        <MenuScrollSection title="Upload sounds (5 seconds, 1 MB max each)">
           <div
+            ref={uploadRow}
             className={styles.uploadRow}
             onKeyDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
           >
             <input
               ref={(input) => {
-                fileInput.current = input;
                 if (!input) return;
                 // Closing the picker without choosing fires "cancel", not "change".
                 input.oncancel = (): void => {
@@ -413,35 +547,68 @@ const SoundboardMenu: FC<{
               }}
               type="file"
               accept="audio/*"
+              multiple
+              aria-label="Choose sounds to upload"
               onClick={() => {
                 choosingFile.current = true;
               }}
               onChange={(e) => {
                 choosingFile.current = false;
-                void choose(e.target.files?.[0]);
+                const files = [...(e.target.files ?? [])];
+                // So that the same file can be chosen again later
+                e.target.value = "";
+                void addFiles(files);
               }}
             />
-            {file && (
-              <>
-                <input
-                  type="text"
-                  className={styles.uploadName}
-                  value={name}
-                  maxLength={MAX_NAME}
-                  placeholder="Name"
-                  onChange={(e) => setName(e.target.value)}
-                />
-                <Button
-                  size="md"
-                  kind="primary"
-                  disabled={busy || !name.trim()}
-                  onClick={() => void upload()}
-                >
-                  {busy ? "Uploading…" : "Upload"}
-                </Button>
-              </>
+            <span>Or drag files onto the Soundboard button.</span>
+            {pending.map((p) => (
+              <div key={p.id}>
+                <div className={styles.pendingRow}>
+                  <input
+                    type="text"
+                    className={styles.uploadName}
+                    value={p.name}
+                    maxLength={MAX_NAME}
+                    disabled={busy}
+                    placeholder="Name"
+                    aria-label={`Name for ${p.file.name}`}
+                    onChange={(e) => change(p.id, { name: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    className={styles.soundDelete}
+                    disabled={busy}
+                    aria-label={`Don't upload ${p.file.name}`}
+                    title="Don't upload"
+                    onClick={() => discard(p.id)}
+                  >
+                    ✕
+                  </button>
+                </div>
+                {p.error && (
+                  <span className={styles.uploadMessage}>{p.error}</span>
+                )}
+              </div>
+            ))}
+            {pending.length > 0 && (
+              <Button
+                size="md"
+                kind="primary"
+                disabled={busy || !pending.some((p) => p.name.trim())}
+                onClick={() => void uploadAll()}
+              >
+                {busy
+                  ? `Uploading… (${pending.length} left)`
+                  : pending.length === 1
+                    ? "Upload"
+                    : `Upload all ${pending.length}`}
+              </Button>
             )}
-            {message && <span className={styles.uploadMessage}>{message}</span>}
+            {messages.map((message) => (
+              <span key={message} className={styles.uploadMessage}>
+                {message}
+              </span>
+            ))}
           </div>
         </MenuScrollSection>
       </MenuScrollArea>
@@ -463,22 +630,5 @@ export const SoundboardButton: FC<{ client: MatrixClient }> = ({ client }) => {
       }),
     [],
   );
-  return (
-    <SoundboardMenu
-      client={client}
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <Button
-          kind="secondary"
-          size="md"
-          Icon={open ? ChevronUpIcon : ChevronDownIcon}
-          className={styles.overlayButton}
-          data-testid="soundboard_button"
-        >
-          Soundboard
-        </Button>
-      }
-    />
-  );
+  return <SoundboardMenu client={client} open={open} onOpenChange={setOpen} />;
 };

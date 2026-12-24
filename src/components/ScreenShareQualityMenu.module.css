@@ -113,3 +113,23 @@ Please see LICENSE in the repository root for full details.
   font: var(--cpd-font-body-sm-semibold);
   color: var(--cpd-color-text-primary);
 }
+
+.pendingRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cpd-space-1x);
+}
+
+.pendingRow .uploadName {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* The Soundboard button while files are dragged over the call: easy to hit. */
+.dropTarget {
+  opacity: 1;
+  min-block-size: 96px;
+  min-inline-size: 220px;
+  outline: 2px dashed var(--cpd-color-border-interactive-primary);
+  outline-offset: 3px;
+}
