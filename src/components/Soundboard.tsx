@@ -423,7 +423,7 @@ const SoundboardMenu: FC<{
       collisionPadding={16}
       trigger={
         <Button
-          kind={dragging ? "primary" : "secondary"}
+          kind="secondary"
           size="md"
           Icon={open ? ChevronUpIcon : ChevronDownIcon}
           className={classNames(styles.overlayButton, {
@@ -432,7 +432,7 @@ const SoundboardMenu: FC<{
           data-testid="soundboard_button"
           data-soundboard-drop
         >
-          {dragging ? "Drop sounds here" : "Soundboard"}
+          Soundboard
         </Button>
       }
     >

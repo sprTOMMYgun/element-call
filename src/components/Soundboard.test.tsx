@@ -132,10 +132,12 @@ it("uploads several files dropped on the button at the same time", async () => {
 
   const button = screen.getByTestId("soundboard_button");
   drag(document.body, "dragOver", files);
-  expect(button).toHaveTextContent("Drop sounds here");
+  expect(button.className).toMatch(/dropTarget/);
+  // Highlighted only: the label, and so the size, stays the same
+  expect(button).toHaveTextContent(/^Soundboard$/);
   expect(drag(button, "drop", files)).toBe(false);
   await screen.findByRole("menu");
-  expect(button).toHaveTextContent("Soundboard");
+  expect(button.className).not.toMatch(/dropTarget/);
 
   await screen.findByText(/Can't add "long.mp3": it is 8.00 s long/);
   const name = screen.getByRole("textbox", { name: "Name for two.ogg" });

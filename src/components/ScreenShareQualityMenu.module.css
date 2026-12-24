@@ -125,11 +125,16 @@ Please see LICENSE in the repository root for full details.
   min-inline-size: 0;
 }
 
-/* The Soundboard button while files are dragged over the call: easy to hit. */
+/* The Soundboard button while files are dragged over the call. Colours and an
+   outline only, so that no button changes size. */
+.dropTarget,
+.dropTarget svg {
+  color: var(--cpd-color-text-on-solid-primary) !important;
+}
+
 .dropTarget {
   opacity: 1;
-  min-block-size: 96px;
-  min-inline-size: 220px;
+  background: var(--cpd-color-bg-action-primary-rest) !important;
   outline: 2px dashed var(--cpd-color-border-interactive-primary);
   outline-offset: 3px;
 }
