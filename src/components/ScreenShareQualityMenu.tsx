@@ -61,6 +61,7 @@ import {
 } from "../settings/settings";
 import { useRootElement } from "../RootElementContext";
 import { Slider } from "../Slider";
+import { ClipsSection } from "./Clips";
 import { serverAudio } from "../config/effectiveMediaQuality";
 import {
   currentInputLevel,
@@ -590,6 +591,7 @@ const QualityMenu: FC<{
             onSelect={(e) => e.preventDefault()}
           />
         )}
+        <ClipsSection />
         <CheckboxMenuItem
           label="Show explanations"
           checked={showHelp}

@@ -26,6 +26,18 @@ Please see LICENSE in the repository root for full details.
   opacity: 1;
 }
 
+/* "Clips on": someone keeps the last minute of the stream. */
+.clipNotice {
+  align-self: center;
+  padding: var(--cpd-space-1x) var(--cpd-space-2x);
+  border-radius: var(--cpd-radius-pill-effect);
+  background: var(--cpd-color-bg-subtle-secondary);
+  color: var(--cpd-color-text-secondary);
+  font: var(--cpd-font-body-sm-regular);
+  opacity: 0.85;
+  cursor: default;
+}
+
 /* Microphone bitrate slider inside the menu. */
 .sliderRow {
   padding: var(--cpd-space-2x) var(--cpd-space-4x) var(--cpd-space-3x);

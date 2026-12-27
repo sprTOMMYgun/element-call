@@ -48,3 +48,19 @@ Above 100% that person's audio is amplified with Web Audio and handed back to th
 element (`sdk/src/media-backend/livekit/volumeBoost.ts`, used by `LivekitMediaTrack.ts`), so
 muting and output device selection keep working. At 100% or below playback is unchanged.
 The screen share volume slider is not changed.
+
+## Clips (27 Dec 2026)
+
+A "Clip" button in the top corner of the call while someone is streaming. It saves the last minute of
+the stream, with its sound and everyone's voices, as an MP4 on your own computer. Nothing is uploaded.
+
+- On by default (setting `clips-enabled`); the switch is in the Quality menu. With several streams,
+  the Quality menu also has a choice of which one to keep. Chrome and Edge only.
+- Everyone in the call sees "Clips on" while somebody keeps the last minute (LiveKit data messages on
+  the topic `uk.panzermaus.clips`; other apps don't show it).
+- Muted microphones, and people whose volume you have set to 0, are not in your clip.
+- `src/clips/`: `clipRecorder.ts` mixes the sound and follows the call, `clipWorker.ts` compresses to
+  H.264 (up to 1080p, 10 Mbps) and AAC in a worker, `clipBuffer.ts` keeps the last minute in memory,
+  and `mp4.ts` writes the file. The button and menu are in `src/components/Clips.tsx`.
+- `sdk/src/media-backend/livekit/clipSources.ts` lists the call's tracks for the recorder and
+  sends/receives the notice (used by `LivekitMediaTrack.ts` and `liveQuality.ts`).

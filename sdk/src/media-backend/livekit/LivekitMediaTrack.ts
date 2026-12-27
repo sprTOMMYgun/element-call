@@ -52,6 +52,7 @@ import { MatrixRTCError } from "../../errors";
 import { facingModeOf } from "../../utils/facingMode";
 import { toLivekitProcessor, type LivekitProcessor } from "./videoProcessor";
 import { VolumeBoost } from "./volumeBoost";
+import { registerClipSource } from "./clipSources";
 
 export const mediaSources: Record<Track.Source, MediaSource> = {
   [Track.Source.Microphone]: "microphone",
@@ -111,7 +112,23 @@ export function createLivekitMediaTrack(
     for (const element of attached) track?.attach(element);
     applyAudioSettings(track);
   });
+  const removeClipSource = registerClipSource({
+    id: publication.trackSid,
+    source: mediaSources[publication.source],
+    identity: participant.identity,
+    isLocal: participant.isLocal,
+    get track() {
+      return current?.mediaStreamTrack;
+    },
+    get muted() {
+      return publication.isMuted;
+    },
+    get volume() {
+      return participant.isLocal ? 1 : (volume ?? 1);
+    },
+  });
   scope.onEnd(() => {
+    removeClipSource();
     boost.stop();
     for (const element of attached) current?.detach(element);
     attached.clear();

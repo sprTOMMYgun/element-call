@@ -70,6 +70,12 @@ export {
   type LiveMicrophone,
   type LiveQualityUpdate,
 } from "./src/media-backend/livekit/liveQuality";
+export {
+  getClipSources,
+  onClipNotice,
+  sendClipNotice,
+  type ClipSource,
+} from "./src/media-backend/livekit/clipSources";
 export { trackBySource$, type TrackOfSource } from "./src/utils/tracks";
 export { createRTCSlot } from "./src/RTCSlot";
 export {

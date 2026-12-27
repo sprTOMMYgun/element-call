@@ -16,6 +16,8 @@ import {
   type TrackProcessor,
 } from "livekit-client";
 
+import { registerClipNotices } from "./clipSources";
+
 /** The LiveKit rooms we are publishing to right now (one per transport). */
 const liveRooms = new Set<LivekitRoom>();
 
@@ -23,8 +25,10 @@ const liveRooms = new Set<LivekitRoom>();
 export function registerLiveRoom(room: LivekitRoom): () => void {
   liveRooms.add(room);
   const stopListening = listenForSoundboard(room);
+  const stopClipNotices = registerClipNotices(room);
   return (): void => {
     stopListening();
+    stopClipNotices();
     liveRooms.delete(room);
   };
 }

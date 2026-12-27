@@ -97,6 +97,7 @@ import {
 import { Config } from "../config/Config";
 import { ScreenShareQualityOverlay } from "../components/ScreenShareQualityMenu";
 import { SoundboardButton } from "../components/Soundboard";
+import { ClipButton } from "../components/Clips";
 import { effectiveMediaQuality } from "../config/effectiveMediaQuality";
 import { createSentCallNotification$ } from "../state/CallViewModel/CallNotificationLifecycle.ts";
 import { ReactionsReader } from "../reactions/ReactionsReader";
@@ -738,7 +739,12 @@ export const InCallView: FC<InCallViewProps> = ({
       {earpieceOverlay}
       <ScreenShareQualityOverlay
         sharing={sharingForQualityMenu ?? false}
-        before={<SoundboardButton client={client} />}
+        before={
+          <>
+            <ClipButton />
+            <SoundboardButton client={client} />
+          </>
+        }
       />
       <ReactionsOverlay vm={vm} />
       {footer}

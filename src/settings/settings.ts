@@ -263,6 +263,8 @@ export const soundboardVolumeSetting = new Setting<number>(
   "soundboard-volume",
   0.7,
 );
+// Keep the last minute of streams, for the Clip button.
+export const clipsEnabledSetting = new Setting<boolean>("clips-enabled", true);
 // Show the grey explanation notes in the Quality menu.
 export const qualityMenuHelpSetting = new Setting<boolean>(
   "quality-menu-help",
