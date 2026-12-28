@@ -10,7 +10,8 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BehaviorSubject } from "rxjs";
 
-import { SecondScreenButton } from "./SecondScreenButton";
+import { SecondScreenButton, ShowOwnStreamButton } from "./SecondScreenButton";
+import { hideOwnStreamSetting } from "../settings/settings";
 
 test("offers a second screen only while sharing, then stops it", async () => {
   const screenCount$ = new BehaviorSubject(0);
@@ -35,5 +36,18 @@ test("is not there where a second screen can't be shared", () => {
       }}
     />,
   );
+  expect(screen.queryByRole("button")).toBe(null);
+});
+
+test("brings your own hidden stream back", async () => {
+  const screenCount$ = new BehaviorSubject(0);
+  hideOwnStreamSetting.setValue(true);
+  render(<ShowOwnStreamButton vm={{ screenCount$ }} />);
+  // Nothing to bring back while you aren't sharing
+  expect(screen.queryByRole("button")).toBe(null);
+
+  act(() => screenCount$.next(1));
+  await userEvent.click(screen.getByRole("button", { name: "Show my stream" }));
+  expect(hideOwnStreamSetting.getValue()).toBe(false);
   expect(screen.queryByRole("button")).toBe(null);
 });

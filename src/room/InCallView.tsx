@@ -95,7 +95,10 @@ import {
   screenShareResolution,
 } from "../settings/settings";
 import { Config } from "../config/Config";
-import { SecondScreenButton } from "../components/SecondScreenButton";
+import {
+  SecondScreenButton,
+  ShowOwnStreamButton,
+} from "../components/SecondScreenButton";
 import { ScreenShareQualityOverlay } from "../components/ScreenShareQualityMenu";
 import { SoundboardButton } from "../components/Soundboard";
 import { ClipButton } from "../components/Clips";
@@ -742,6 +745,7 @@ export const InCallView: FC<InCallViewProps> = ({
         sharing={sharingForQualityMenu ?? false}
         before={
           <>
+            <ShowOwnStreamButton vm={vm} />
             <SecondScreenButton vm={vm} />
             <ClipButton />
             <SoundboardButton client={client} />

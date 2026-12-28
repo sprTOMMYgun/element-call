@@ -391,7 +391,7 @@ const HideOwnStreamButton: FC<{ focusable: boolean }> = ({ focusable }) => (
   <button
     className={styles.expand}
     aria-label="Hide your own stream"
-    title="Hide your own stream. The Quality menu brings it back."
+    title='Hide your own stream. "Show my stream" at the top right brings it back.'
     onClick={() => hideOwnStreamSetting.setValue(true)}
     tabIndex={focusable ? undefined : -1}
   >
