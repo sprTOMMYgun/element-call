@@ -12,6 +12,7 @@ import {
   type RefAttributes,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -20,6 +21,8 @@ import {
   CollapseIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  GridIcon,
+  SpotlightIcon,
   VolumeOffIcon,
   VolumeOnIcon,
   VolumeOffSolidIcon,
@@ -36,6 +39,7 @@ import FullScreenMaximiseIcon from "../icons/FullScreenMaximise.svg?react";
 import FullScreenMinimiseIcon from "../icons/FullScreenMinimise.svg?react";
 import { MediaView } from "./MediaView";
 import styles from "./SpotlightTile.module.css";
+import { streamGrid } from "./streamGrid";
 import { useInitial } from "../useInitial";
 import { useMergedRefs } from "../useMergedRefs";
 import { useReactiveState } from "../useReactiveState";
@@ -435,6 +439,37 @@ export const SpotlightTile: FC<Props> = ({
   const canGoBack = visibleIndex > 0;
   const canGoToNext = visibleIndex !== -1 && visibleIndex < media.length - 1;
 
+  // Several streams can be watched together. Phones start with one at a time:
+  // their screens are small, and every stream that shows is downloaded in full.
+  const [showAll, setShowAll] = useState(platform === "desktop");
+  const canShowAll =
+    media.length > 1 &&
+    media.every((vm) => vm.type === "screen share") &&
+    targetWidth >= 480;
+  const together = canShowAll && showAll;
+  const streamSize = together
+    ? streamGrid(media.length, targetWidth, targetHeight)
+    : { width: targetWidth, height: targetHeight };
+  const contentsRef = useRef<HTMLDivElement | null>(null);
+  const onShowOnly = useCallback((id: string) => {
+    setVisibleId(id);
+    setShowAll(false);
+  }, []);
+  const onShowAll = useCallback(() => setShowAll(true), []);
+
+  // When going back to one stream at a time, bring the chosen one into view
+  useLayoutEffect(() => {
+    const contents = contentsRef.current;
+    if (together || !contents) return;
+    const slot = Array.from(contents.children).find(
+      (e) => e.getAttribute("data-slot") === latestVisibleId.current,
+    );
+    if (slot)
+      contents.scrollLeft +=
+        slot.getBoundingClientRect().left -
+        contents.getBoundingClientRect().left;
+  }, [together, latestVisibleId]);
+
   const isFullscreen = useCallback((): boolean => {
     if (rootElement && document.fullscreenElement) return true;
     return false;
@@ -508,7 +543,7 @@ export const SpotlightTile: FC<Props> = ({
       data-maximised={maximised}
       style={style}
     >
-      {canGoBack && (
+      {canGoBack && !together && (
         <button
           className={classNames(styles.advance, styles.back)}
           aria-label={t("common.back")}
@@ -518,32 +553,80 @@ export const SpotlightTile: FC<Props> = ({
           <ChevronLeftIcon aria-hidden width={24} height={24} />
         </button>
       )}
-      <div className={styles.contents}>
-        {media.map((vm) => (
-          <SpotlightItem
+      <div
+        ref={contentsRef}
+        className={classNames(styles.contents, { [styles.together]: together })}
+      >
+        {media.map((vm, i) => (
+          <div
             key={vm.id}
-            vm={vm}
-            targetWidth={targetWidth}
-            targetHeight={targetHeight}
-            showRingingStatus={showRingingStatus}
-            showNameTags={showNameTags}
-            background={background}
-            focusable={focusable}
-            intersectionObserver$={intersectionObserver$}
-            // This is how we get the container to scroll to the right media
-            // when the previous/next buttons are clicked: we temporarily
-            // remove all scroll snap points except for just the one media
-            // that we want to bring into view
-            snap={scrollToId === null || scrollToId === vm.id}
-            className={itemClassName}
-            aria-hidden={(scrollToId ?? visibleId) !== vm.id}
-          />
+            data-slot={vm.id}
+            className={styles.slot}
+            // Percentages, so that the streams follow the tile while it's
+            // animating to its target size
+            style={
+              together
+                ? {
+                    inlineSize: `${(100 * streamSize.width) / targetWidth}%`,
+                    blockSize: `${(100 * streamSize.height) / targetHeight}%`,
+                  }
+                : undefined
+            }
+          >
+            <SpotlightItem
+              vm={vm}
+              targetWidth={streamSize.width}
+              targetHeight={streamSize.height}
+              showRingingStatus={showRingingStatus}
+              showNameTags={showNameTags}
+              background={background}
+              focusable={focusable}
+              intersectionObserver$={intersectionObserver$}
+              // This is how we get the container to scroll to the right media
+              // when the previous/next buttons are clicked: we temporarily
+              // remove all scroll snap points except for just the one media
+              // that we want to bring into view
+              snap={scrollToId === null || scrollToId === vm.id}
+              className={itemClassName}
+              aria-hidden={!together && (scrollToId ?? visibleId) !== vm.id}
+            />
+            {together && vm.type === "screen share" && (
+              <div
+                className={classNames(styles.streamButtons, {
+                  // Leave room for the buttons of the whole tile
+                  [styles.last]: i === media.length - 1,
+                })}
+              >
+                {!vm.local && <ScreenShareVolumeButton vm={vm} />}
+                <button
+                  className={styles.expand}
+                  aria-label="Show only this stream"
+                  title="Show only this stream"
+                  onClick={() => onShowOnly(vm.id)}
+                  tabIndex={focusable ? undefined : -1}
+                >
+                  <SpotlightIcon aria-hidden width={20} height={20} />
+                </button>
+              </div>
+            )}
+          </div>
         ))}
       </div>
 
       <div className={styles.bottomRightButtons}>
-        {visibleMedia?.type === "screen share" && !visibleMedia.local && (
-          <ScreenShareVolumeButton vm={visibleMedia} />
+        {!together &&
+          visibleMedia?.type === "screen share" &&
+          !visibleMedia.local && <ScreenShareVolumeButton vm={visibleMedia} />}
+        {canShowAll && !together && (
+          <button
+            className={styles.expand}
+            aria-label="Show all streams"
+            title="Show all streams"
+            onClick={onShowAll}
+            tabIndex={focusable ? undefined : -1}
+          >
+            <GridIcon aria-hidden width={20} height={20} />
+          </button>
         )}
         {platform === "desktop" && (
           <button
@@ -569,7 +652,7 @@ export const SpotlightTile: FC<Props> = ({
         )}
       </div>
 
-      {canGoToNext && (
+      {canGoToNext && !together && (
         <button
           className={classNames(styles.advance, styles.next)}
           aria-label={t("common.next")}
@@ -582,7 +665,7 @@ export const SpotlightTile: FC<Props> = ({
       {!expanded && (
         <div
           className={classNames(styles.indicators, {
-            [styles.show]: showIndicators && media.length > 1,
+            [styles.show]: showIndicators && media.length > 1 && !together,
           })}
         >
           {media.map((vm) => (

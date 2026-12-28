@@ -27,10 +27,46 @@ Please see LICENSE in the repository root for full details.
   border-radius: 0;
 }
 
-.item {
-  height: 100%;
+.slot {
+  position: relative;
+  display: grid;
+  block-size: 100%;
   flex-basis: 100%;
   flex-shrink: 0;
+  min-inline-size: 0;
+}
+
+/* Several streams at once. The sizes come from streamGrid.ts */
+.contents.together {
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-content: center;
+  overflow: hidden;
+  scroll-snap-type: none;
+  box-shadow: none;
+}
+
+.together > .slot {
+  flex-basis: auto;
+}
+
+.together .item {
+  --media-view-border-radius: var(--cpd-space-3x);
+}
+
+.streamButtons {
+  display: flex;
+  gap: var(--cpd-space-2x);
+  position: absolute;
+  inset-block-end: var(--cpd-space-1x);
+  inset-inline-end: var(--cpd-space-1x);
+  z-index: 1;
+}
+
+.item {
+  height: 100%;
+  min-inline-size: 0;
   --media-view-fg-inset: 10px;
 }
 
@@ -116,6 +152,12 @@ Please see LICENSE in the repository root for full details.
   z-index: 1;
 }
 
+.streamButtons.last {
+  inset-inline-end: calc(
+    var(--cpd-space-1x) + 2 * (36px + var(--cpd-space-2x))
+  );
+}
+
 .volumeSlider {
   width: 100%;
   min-width: 172px;
@@ -170,6 +212,14 @@ Please see LICENSE in the repository root for full details.
   }
 }
 
+/* With several streams, only the one under the mouse shows its buttons */
+@media (hover) {
+  .tile:hover .slot:not(:hover) > .streamButtons button {
+    opacity: 0;
+  }
+}
+
+.tile .streamButtons:has(:focus-visible, [data-state="open"]) > button.expand,
 .tile:has(:focus-visible) > div > button,
 .tile > div:has([data-state="open"]) > button {
   opacity: 1;
