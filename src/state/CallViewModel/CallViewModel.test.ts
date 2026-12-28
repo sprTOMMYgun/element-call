@@ -63,6 +63,7 @@ import {
 } from "./CallViewModelTestUtils.ts";
 import { MatrixRTCMode } from "../../config/ConfigOptions.ts";
 import { initializeWidget } from "../../widget.ts";
+import { hideOwnStreamSetting } from "../../settings/settings.ts";
 import { computeUrlParams } from "../../UrlParams.ts";
 import {
   callViewModelOptionsFromParams,
@@ -448,6 +449,62 @@ describe.each(modes)("CallViewModel (%s mode)", (mode) => {
               },
             },
           );
+        },
+      );
+    });
+  });
+
+  test("someone sharing two screens has two streams", () => {
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: constant([aliceParticipant]),
+          rtcMembers$: constant([localRtcMember, aliceRtcMember]),
+          sharingScreen: new Map([[aliceParticipant, behavior("ny", yesNo)]]),
+          twoScreens: new Set([aliceParticipant]),
+        },
+        (vm) => {
+          expectObservable(summarizeLayout$(vm.layout$)).toBe("ab", {
+            a: {
+              type: "one-on-one-desktop",
+              pip: `${localId}:0`,
+              spotlight: `${aliceId}:0`,
+            },
+            b: {
+              type: "spotlight-landscape",
+              spotlight: [
+                `${aliceId}:0:screen-share`,
+                `${aliceId}:0:screen-share-2`,
+              ],
+              grid: [`${localId}:0`, `${aliceId}:0`],
+            },
+          });
+        },
+      );
+    });
+  });
+
+  test("your own stream can be hidden", () => {
+    withTestScheduler(({ behavior, schedule, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: constant([aliceParticipant]),
+          rtcMembers$: constant([localRtcMember, aliceRtcMember]),
+          sharingScreen: new Map([[localParticipant, behavior("ny", yesNo)]]),
+        },
+        (vm) => {
+          schedule("--hs", {
+            h: () => hideOwnStreamSetting.setValue(true),
+            s: () => hideOwnStreamSetting.setValue(false),
+          });
+          expectObservable(
+            vm.layout$.pipe(
+              map((l) => l.type),
+              distinctUntilChanged(),
+            ),
+          ).toBe("abab", { a: "one-on-one-desktop", b: "grid" });
+          // It's still being sent
+          expectObservable(vm.sharingScreen$).toBe("ny", yesNo);
         },
       );
     });

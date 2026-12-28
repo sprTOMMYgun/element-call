@@ -72,3 +72,16 @@ When two or more people share their screens, all the streams show together, as l
 own volume button and a "Show only this stream" button, which goes back to one at a time, with the arrows.
 "Show all streams" brings them all back. Phones start with one at a time. A stream that isn't on screen is
 paused, as before, so showing all of them downloads more.
+
+## Two monitors, and hiding your own stream (28 Dec 2026)
+
+- "Add screen", in the top corner while you share a screen, asks for another one and sends it as a second
+  stream (`src/components/SecondScreenButton.tsx`, `sdk/src/media-backend/livekit/secondScreen.ts`). Each has
+  the full quality settings, so two need twice the upload. Sound is sent once, with whichever screen had it
+  first. "Stop 2nd screen" stops the one added last; the normal share button stops both (`Publisher.ts`).
+  Not offered on phones.
+- A member can now have several screen shares, by position (`WrappedUserMediaViewModel.ts`,
+  `MemberMediaViewModel.ts`, `sdk/src/utils/tracks.ts`). Other apps, and older versions of this one, show
+  only one of the two.
+- "Show my own stream" in the Quality menu, and a button on your own stream, take it out of what you see
+  (setting `hide-own-stream`). Others still get it, and it can still be clipped.

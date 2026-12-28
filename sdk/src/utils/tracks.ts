@@ -24,17 +24,21 @@ export type TrackOfSource<S extends MediaSource> = S extends
     ? VideoMediaTrack
     : AudioMediaTrack | VideoMediaTrack;
 
-/** The member's first track of a source; undefined while there is none, or no media yet. */
+/**
+ * The member's first track of a source, or a later one by its index; undefined
+ * while there is none, or no media yet.
+ */
 export function trackBySource$<S extends MediaSource>(
   scope: ObservableScope,
   tracks$: Behavior<MediaTrack[] | null>,
   source: S,
+  index = 0,
 ): Behavior<TrackOfSource<S> | undefined> {
   return scope.behavior(
     tracks$.pipe(
       map(
         (tracks) =>
-          tracks?.find((t) => t.source === source) as
+          tracks?.filter((t) => t.source === source)[index] as
             | TrackOfSource<S>
             | undefined,
       ),

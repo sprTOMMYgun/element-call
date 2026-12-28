@@ -21,6 +21,8 @@ import { registerClipNotices } from "./clipSources";
 /** The LiveKit rooms we are publishing to right now (one per transport). */
 const liveRooms = new Set<LivekitRoom>();
 
+export const getLiveRooms = (): LivekitRoom[] => [...liveRooms];
+
 /** Called by the Publisher: the room joins the set, and leaves it when the returned function runs. */
 export function registerLiveRoom(room: LivekitRoom): () => void {
   liveRooms.add(room);
@@ -62,8 +64,7 @@ export function getLiveMicrophone(): LiveMicrophone | undefined {
         get isMuted(): boolean {
           return track.isMuted;
         },
-        deviceId:
-          deviceId ?? track.mediaStreamTrack.getSettings().deviceId,
+        deviceId: deviceId ?? track.mediaStreamTrack.getSettings().deviceId,
       };
     }
   }
@@ -91,7 +92,10 @@ export interface ChannelOptions {
 const sameChannels = (a: ChannelOptions, b: ChannelOptions): boolean =>
   a.swap === b.swap && a.left === b.left && a.right === b.right;
 
-type ChannelProcessor = TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> & {
+type ChannelProcessor = TrackProcessor<
+  Track.Kind.Audio,
+  AudioProcessorOptions
+> & {
   options: ChannelOptions;
   /** Where soundboard sounds are mixed into the microphone. */
   bus?: GainNode;
@@ -187,7 +191,14 @@ function channelProcessor(options: ChannelOptions): ChannelProcessor {
       mix.channelCountMode = "explicit";
       source.connect(mix);
       bus.connect(mix);
-      const sentCrusher = channelChain(audioContext, mix, out, stereo, options, nodes);
+      const sentCrusher = channelChain(
+        audioContext,
+        mix,
+        out,
+        stereo,
+        options,
+        nodes,
+      );
       // Your own copy: the sounds only (not your voice), same effects.
       const monitorIn = audioContext.createGain();
       monitorIn.channelCount = stereo ? 2 : 1;
@@ -420,11 +431,14 @@ export async function applyLiveQuality(
     const participant = room.localParticipant;
 
     if (update.screenShare) {
-      const track = participant.getTrackPublication(
-        Track.Source.ScreenShare,
-      )?.track;
-      if (track instanceof LocalVideoTrack) {
-        const { width, height, frameRate, maxBitrate } = update.screenShare;
+      const { width, height, frameRate, maxBitrate } = update.screenShare;
+      // There can be two, one for each monitor
+      for (const { source, track } of participant.trackPublications.values()) {
+        if (
+          source !== Track.Source.ScreenShare ||
+          !(track instanceof LocalVideoTrack)
+        )
+          continue;
         await track.mediaStreamTrack.applyConstraints({
           width: { max: width },
           height: { max: height },

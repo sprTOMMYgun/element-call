@@ -231,6 +231,10 @@ export class Publisher {
     // Takes the screen share audio with it
     if (source === "screenShare") {
       await participant.setScreenShareEnabled(false);
+      // LiveKit stops one screen; a second monitor may be shared as well
+      for (const { source: s, track } of this.publications())
+        if (track && mediaSources[s].startsWith("screenShare"))
+          await participant.unpublishTrack(track, true);
       return;
     }
     const track = participant.getTrackPublication(

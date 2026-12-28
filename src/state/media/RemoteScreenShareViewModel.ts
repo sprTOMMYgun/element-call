@@ -41,10 +41,13 @@ export function createRemoteScreenShare(
   scope: ObservableScope,
   { pretendToBeDisconnected$, ...inputs }: RemoteScreenShareInputs,
 ): RemoteScreenShareViewModel {
+  // A member sends the sound of their screens once, and it goes with the first
+  // one: two volume controls for the same sound would fight
   const audio$ = trackBySource$(
     scope,
     inputs.member.tracks$,
     "screenShareAudio",
+    inputs.videoIndex,
   );
   return {
     ...createBaseScreenShare(scope, inputs),

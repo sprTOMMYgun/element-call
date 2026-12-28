@@ -71,6 +71,10 @@ export {
   type LiveQualityUpdate,
 } from "./src/media-backend/livekit/liveQuality";
 export {
+  shareAnotherScreen,
+  stopLastScreen,
+} from "./src/media-backend/livekit/secondScreen";
+export {
   getClipSources,
   onClipNotice,
   sendClipNotice,

@@ -47,6 +47,7 @@ import {
   audioSendRightSetting,
   audioSwapChannelsSetting,
   inputSensitivitySetting,
+  hideOwnStreamSetting,
   qualityMenuHelpSetting,
   autoGainControlSetting,
   echoCancellationSetting,
@@ -376,7 +377,8 @@ const MicrophoneSection: FC = () => {
   const setStereo = (value: boolean): void =>
     audioStereoSetting.setValue(value === server.stereo ? null : value);
 
-  const mark = (isDefault: boolean): string => (isDefault ? " (Server default)" : "");
+  const mark = (isDefault: boolean): string =>
+    isDefault ? " (Server default)" : "";
   const toggle = (
     label: string,
     checked: boolean,
@@ -435,12 +437,17 @@ const MicrophoneSection: FC = () => {
           as="div"
           hideChevron
           key={isStereo ? "stereo" : "mono"}
-          label={(isStereo ? "Stereo" : "Mono") + mark(isStereo === server.stereo)}
+          label={
+            (isStereo ? "Stereo" : "Mono") + mark(isStereo === server.stereo)
+          }
           role="menuitemradio"
           aria-checked={stereo === isStereo}
           Icon={
             <span inert>
-              <RadioInput checked={stereo === isStereo} onChange={(): void => {}} />
+              <RadioInput
+                checked={stereo === isStereo}
+                onChange={(): void => {}}
+              />
             </span>
           }
           onSelect={(e) => {
@@ -520,6 +527,7 @@ const QualityMenu: FC<{
   const rootElement = useRootElement();
   const [picks, defaults, pick] = useQualityPicks();
   const [showHelp] = useSetting(qualityMenuHelpSetting);
+  const [hideOwnStream, setHideOwnStream] = useSetting(hideOwnStreamSetting);
 
   const items = (
     field: keyof Picks,
@@ -535,7 +543,10 @@ const QualityMenu: FC<{
         aria-checked={picks[field] === id}
         Icon={
           <span inert>
-            <RadioInput checked={picks[field] === id} onChange={(): void => {}} />
+            <RadioInput
+              checked={picks[field] === id}
+              onChange={(): void => {}}
+            />
           </span>
         }
         onSelect={(e) => {
@@ -560,10 +571,33 @@ const QualityMenu: FC<{
     >
       <MenuScrollArea>
         <MicrophoneSection />
+        <MenuScrollSection title="Your stream">
+          <ToggleMenuItem
+            label="Show my own stream"
+            checked={!hideOwnStream}
+            onSelect={(e) => {
+              e.preventDefault();
+              setHideOwnStream(!hideOwnStream);
+            }}
+          />
+          {showHelp && (
+            <MenuItem
+              as="div"
+              hideChevron
+              disabled
+              label="Only changes what you see. Everyone else can still watch your stream."
+              onSelect={(e) => e.preventDefault()}
+            />
+          )}
+        </MenuScrollSection>
         <MenuScrollSection title="Screen share resolution">
           {items(
             "resolution",
-            withDefault(RESOLUTIONS, defaults.resolution, (id) => `${id.split("x")[1]}p`),
+            withDefault(
+              RESOLUTIONS,
+              defaults.resolution,
+              (id) => `${id.split("x")[1]}p`,
+            ),
           )}
         </MenuScrollSection>
         <MenuScrollSection title="Screen share frame rate">

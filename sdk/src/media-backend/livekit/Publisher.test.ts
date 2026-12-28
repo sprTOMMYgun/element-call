@@ -25,6 +25,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 
@@ -36,6 +37,7 @@ import {
 } from "../../media-api";
 import { flushPromises } from "../../utils/test";
 import { type DesiredMedia, Publisher } from "./Publisher";
+import { shareAnotherScreen, stopLastScreen } from "./secondScreen";
 import { type LivekitProcessor } from "./videoProcessor";
 
 describe("Publisher", () => {
@@ -43,6 +45,7 @@ describe("Publisher", () => {
     it("switches the room's output while the room is still connecting", async () => {
       const { room, switchActiveDevice } = fakeRoom(ConnectionState.Connecting);
       const publisher = new Publisher(room, new Map(), logger);
+      onTestFinished(async () => publisher.destroy());
 
       await publisher.setAudioOutputDevice("speaker");
       expect(switchActiveDevice).toHaveBeenCalledWith("audiooutput", "speaker");
@@ -54,6 +57,7 @@ describe("Publisher", () => {
         "speaker",
       );
       const publisher = new Publisher(room, new Map(), logger);
+      onTestFinished(async () => publisher.destroy());
 
       await publisher.setAudioOutputDevice("speaker");
       expect(switchActiveDevice).not.toHaveBeenCalled();
@@ -63,6 +67,7 @@ describe("Publisher", () => {
       const { room, switchActiveDevice } = fakeRoom(ConnectionState.Connected);
       switchActiveDevice.mockRejectedValue(new Error("no setSinkId"));
       const publisher = new Publisher(room, new Map(), logger);
+      onTestFinished(async () => publisher.destroy());
 
       await expect(publisher.setAudioOutputDevice("speaker")).rejects.toThrow(
         "no setSinkId",
@@ -324,6 +329,56 @@ describe("Publisher", () => {
     it("unpublishes a screen share through LiveKit, so that its audio goes with it", async () => {
       await publisher.unpublish("screenShare");
       expect(participant.setScreenShareEnabled).toHaveBeenCalledWith(false);
+    });
+
+    it("shares a second screen beside the first and stops them apart or together", async () => {
+      publisher.shouldPublish = true;
+      const screens = (): (LocalTrack | undefined)[] =>
+        [...participant.trackPublications.values()]
+          .filter((p) => p.source === Track.Source.ScreenShare)
+          .map((p) => p.track);
+      const create = vi
+        .spyOn(participant, "createScreenTracks")
+        .mockImplementation(async () =>
+          Promise.resolve([fakeLocalTrack(Track.Source.ScreenShare)]),
+        );
+
+      // Nothing to add to yet
+      await shareAnotherScreen();
+      expect(create).not.toHaveBeenCalled();
+
+      await participant.publishTrack(fakeLocalTrack(Track.Source.ScreenShare));
+      await participant.publishTrack(
+        fakeLocalTrack(Track.Source.ScreenShareAudio),
+      );
+      const [first] = screens();
+      await shareAnotherScreen();
+      expect(screens()).toHaveLength(2);
+      // The sound is being sent already
+      expect(create.mock.lastCall?.[0]?.audio).toBe(false);
+
+      await stopLastScreen();
+      expect(screens()).toEqual([first]);
+
+      await shareAnotherScreen();
+      expect(screens()).toHaveLength(2);
+      await publisher.unpublish("screenShare");
+      expect(participant.trackPublications.size).toBe(0);
+    });
+
+    it("drops a second screen picked after the first was stopped", async () => {
+      await participant.publishTrack(fakeLocalTrack(Track.Source.ScreenShare));
+      const late = fakeLocalTrack(Track.Source.ScreenShare);
+      const stop = vi.spyOn(late, "stop");
+      vi.spyOn(participant, "createScreenTracks").mockImplementation(
+        async () => {
+          await publisher.unpublish("screenShare");
+          return [late];
+        },
+      );
+      await shareAnotherScreen();
+      expect(participant.trackPublications.size).toBe(0);
+      expect(stop).toHaveBeenCalled();
     });
 
     it("stops every track on destroy", async () => {

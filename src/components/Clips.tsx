@@ -31,7 +31,11 @@ import {
   qualityMenuHelpSetting,
   useSetting,
 } from "../settings/settings";
-import { ClipRecorder, clipsSupported, clipStreams } from "../clips/clipRecorder";
+import {
+  ClipRecorder,
+  clipsSupported,
+  clipStreams,
+} from "../clips/clipRecorder";
 
 /** How often others are told; without news for longer, they assume it's off. */
 const NOTICE_INTERVAL = 5_000;
@@ -228,10 +232,14 @@ export const ClipButton: FC = () => {
 };
 
 /** A stream's name for the menu. */
-function streamName(stream: ClipSource, index: number): string {
-  if (stream.isLocal) return "Your stream";
+function streamName(stream: ClipSource, streams: ClipSource[]): string {
   const user = /^@([^:]+):/.exec(stream.identity)?.[1];
-  return user === undefined ? `Stream ${index + 1}` : `${user}'s stream`;
+  if (!stream.isLocal && user === undefined)
+    return `Stream ${streams.indexOf(stream) + 1}`;
+  const name = stream.isLocal ? "Your stream" : `${user}'s stream`;
+  // Someone sharing two monitors has two
+  const theirs = streams.filter((s) => s.identity === stream.identity);
+  return theirs.length > 1 ? `${name} ${theirs.indexOf(stream) + 1}` : name;
 }
 
 /** The clips part of the Quality menu. */
@@ -254,7 +262,7 @@ export const ClipsSection: FC = () => {
       />
       {enabled &&
         streams.length > 1 &&
-        streams.map((stream, i) => (
+        streams.map((stream) => (
           <MenuItem
             key={stream.id}
             as="div"
@@ -262,9 +270,14 @@ export const ClipsSection: FC = () => {
             aria-checked={stream === current}
             hideChevron
             Icon={
-              <span inert><RadioInput checked={stream === current} onChange={(): void => {}} /></span>
+              <span inert>
+                <RadioInput
+                  checked={stream === current}
+                  onChange={(): void => {}}
+                />
+              </span>
             }
-            label={streamName(stream, i)}
+            label={streamName(stream, streams)}
             onSelect={(e) => {
               e.preventDefault();
               chosenStream$.next(stream.id);

@@ -9,9 +9,9 @@ import {
   type Behavior,
   generateItems,
   type LocalRTCMember,
+  type MediaTrack,
   type ObservableScope,
   type RemoteRTCMember,
-  trackBySource$,
 } from "@element-hq/matrixrtc-sdk";
 import { combineLatest, distinctUntilChanged, map, of } from "rxjs";
 
@@ -101,26 +101,35 @@ export function createWrappedUserMedia(
         ...inputs,
       });
 
+  const tracks$: Behavior<MediaTrack[] | null> = member.tracks$;
   const screenShares$ = scope.behavior(
-    trackBySource$(scope, member.tracks$, "screenShare").pipe(
-      map((track) => track !== undefined),
+    tracks$.pipe(
+      map(
+        (tracks) =>
+          tracks?.filter((track) => track.source === "screenShare").length ?? 0,
+      ),
       distinctUntilChanged(),
-      // Technically more than one screen share might be possible... our
-      // MediaViewModels don't support it though since they look for a unique
-      // track for the given source. So generateItems here is a bit overkill.
+      // One for each screen the member shares, by position: when the first
+      // stops, the next takes its place
       generateItems(
         `${inputs.id} screenShares$`,
-        function* (enabled) {
-          if (enabled) yield { keys: ["screen-share"], data: undefined };
+        function* (count) {
+          for (let i = 0; i < count; i++) yield { keys: [i], data: undefined };
         },
-        (scope, _data$, key) => {
-          const id = `${inputs.id}:${key}`;
+        (scope, _data$, videoIndex) => {
+          const id = `${inputs.id}:screen-share${videoIndex === 0 ? "" : `-${videoIndex + 1}`}`;
           return member.local
-            ? createLocalScreenShare(scope, { ...inputs, id, member })
+            ? createLocalScreenShare(scope, {
+                ...inputs,
+                id,
+                member,
+                videoIndex,
+              })
             : createRemoteScreenShare(scope, {
                 ...inputs,
                 id,
                 member,
+                videoIndex,
                 pretendToBeDisconnected$,
               });
         },

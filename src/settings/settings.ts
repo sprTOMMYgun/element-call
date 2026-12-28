@@ -251,7 +251,10 @@ export const audioSwapChannelsSetting = new Setting<boolean>(
   false,
 );
 // Send the microphone's left / right channel (stereo only; after any swap).
-export const audioSendLeftSetting = new Setting<boolean>("audio-send-left", true);
+export const audioSendLeftSetting = new Setting<boolean>(
+  "audio-send-left",
+  true,
+);
 export const audioSendRightSetting = new Setting<boolean>(
   "audio-send-right",
   true,
@@ -265,6 +268,11 @@ export const soundboardVolumeSetting = new Setting<number>(
 );
 // Keep the last minute of streams, for the Clip button.
 export const clipsEnabledSetting = new Setting<boolean>("clips-enabled", true);
+// Leave your own screen share out of the streams you see.
+export const hideOwnStreamSetting = new Setting<boolean>(
+  "hide-own-stream",
+  false,
+);
 // Show the grey explanation notes in the Quality menu.
 export const qualityMenuHelpSetting = new Setting<boolean>(
   "quality-menu-help",

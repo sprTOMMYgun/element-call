@@ -79,6 +79,8 @@ export interface CallViewModelInputs {
   speaking: Map<Participant, Behavior<boolean>>;
   videoEnabled: Map<Participant, Behavior<boolean>>;
   sharingScreen: Map<Participant, Behavior<boolean>>;
+  /** Who shares two screens, rather than one, while they share. */
+  twoScreens: Set<Participant>;
   mediaDevices: MediaDevices;
   initialSyncState: SyncState;
   viewSize$: Behavior<{ width: number; height: number }>;
@@ -104,6 +106,7 @@ export function withCallViewModel(mode: MatrixRTCMode) {
       speaking = new Map(),
       videoEnabled = new Map(),
       sharingScreen = new Map(),
+      twoScreens = new Set(),
       mediaDevices = mockMediaDevices({}),
       initialSyncState = SyncState.Syncing,
       viewSize$ = constant({ width: 1000, height: 800 }),
@@ -171,10 +174,18 @@ export function withCallViewModel(mode: MatrixRTCMode) {
         ),
       });
       const screenShare = mockVideoTrack({ source: "screenShare" });
+      const secondScreen = mockVideoTrack({ source: "screenShare" });
       return scope.behavior(
         (sharingScreen.get(participant) ?? constant(false)).pipe(
           map((sharing) =>
-            sharing ? [microphone, camera, screenShare] : [microphone, camera],
+            sharing
+              ? [
+                  microphone,
+                  camera,
+                  screenShare,
+                  ...(twoScreens.has(participant) ? [secondScreen] : []),
+                ]
+              : [microphone, camera],
           ),
         ),
       );

@@ -74,6 +74,8 @@ export interface MemberMediaInputs extends BaseMediaViewModel {
   member: MediaMember;
   audioSource: "microphone" | "screenShareAudio";
   videoSource: "camera" | "screenShare";
+  /** Which track of the source, where a member shares several screens. Default the first. */
+  videoIndex?: number;
   transport$: Behavior<Transport | undefined>;
   encryptionSystem: EncryptionSystem;
 }
@@ -84,13 +86,14 @@ export function createMemberMedia(
     member,
     audioSource,
     videoSource,
+    videoIndex,
     transport$,
     encryptionSystem,
     ...inputs
   }: MemberMediaInputs,
 ): BaseMemberMediaViewModel {
   const audio$ = trackBySource$(scope, member.tracks$, audioSource);
-  const video$ = trackBySource$(scope, member.tracks$, videoSource);
+  const video$ = trackBySource$(scope, member.tracks$, videoSource, videoIndex);
   const unencrypted$ = (
     track$: Behavior<MediaTrack | undefined>,
   ): Observable<boolean> =>

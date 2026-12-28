@@ -23,6 +23,7 @@ import {
   ChevronRightIcon,
   GridIcon,
   SpotlightIcon,
+  VisibilityOffIcon,
   VolumeOffIcon,
   VolumeOnIcon,
   VolumeOffSolidIcon,
@@ -58,6 +59,7 @@ import { platform } from "../Platform";
 import { type RingingMediaViewModel } from "../state/media/RingingMediaViewModel";
 import { RingingStatus } from "./RingingStatus";
 import { useRootElement } from "../RootElementContext";
+import { hideOwnStreamSetting } from "../settings/settings";
 import { type Transport } from "matrix-js-sdk/lib/matrixrtc";
 
 interface SpotlightItemBaseProps {
@@ -384,6 +386,19 @@ const ScreenShareVolumeButton: FC<ScreenShareVolumeButtonProps> = ({ vm }) => {
   );
 };
 
+/** On your own stream: takes it out of what you see. Others still get it. */
+const HideOwnStreamButton: FC<{ focusable: boolean }> = ({ focusable }) => (
+  <button
+    className={styles.expand}
+    aria-label="Hide your own stream"
+    title="Hide your own stream. The Quality menu brings it back."
+    onClick={() => hideOwnStreamSetting.setValue(true)}
+    tabIndex={focusable ? undefined : -1}
+  >
+    <VisibilityOffIcon aria-hidden width={20} height={20} />
+  </button>
+);
+
 interface Props {
   ref?: Ref<HTMLDivElement>;
   vm: SpotlightTileViewModel;
@@ -597,7 +612,11 @@ export const SpotlightTile: FC<Props> = ({
                   [styles.last]: i === media.length - 1,
                 })}
               >
-                {!vm.local && <ScreenShareVolumeButton vm={vm} />}
+                {vm.local ? (
+                  <HideOwnStreamButton focusable={focusable} />
+                ) : (
+                  <ScreenShareVolumeButton vm={vm} />
+                )}
                 <button
                   className={styles.expand}
                   aria-label="Show only this stream"
@@ -616,7 +635,11 @@ export const SpotlightTile: FC<Props> = ({
       <div className={styles.bottomRightButtons}>
         {!together &&
           visibleMedia?.type === "screen share" &&
-          !visibleMedia.local && <ScreenShareVolumeButton vm={visibleMedia} />}
+          (visibleMedia.local ? (
+            <HideOwnStreamButton focusable={focusable} />
+          ) : (
+            <ScreenShareVolumeButton vm={visibleMedia} />
+          ))}
         {canShowAll && !together && (
           <button
             className={styles.expand}

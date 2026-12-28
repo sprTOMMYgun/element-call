@@ -25,6 +25,8 @@ import {
   type TransportMetadata,
   type VideoCaptureSettings,
   type VideoProcessor,
+  shareAnotherScreen,
+  stopLastScreen,
 } from "@element-hq/matrixrtc-sdk";
 import {
   KnownMembership,
@@ -62,6 +64,7 @@ import { logger as rootLogger } from "matrix-js-sdk/lib/logger";
 import { createToggle$ } from "../../utils/observable";
 import {
   duplicateTiles,
+  hideOwnStreamSetting,
   playReactionsSound,
   showReactions,
 } from "../../settings/settings";
@@ -339,6 +342,15 @@ export interface CallViewModel {
    * Whether we are sharing our screen.
    */
   sharingScreen$: Behavior<boolean>;
+  /**
+   * Shares a second screen beside the first, or stops the second. If null, that
+   * is not possible.
+   */
+  toggleSecondScreen: (() => void) | null;
+  /**
+   * How many screens we are sharing.
+   */
+  screenCount$: Behavior<number>;
   /**
    * The last error from toggling screen sharing, until dismissed.
    */
@@ -794,6 +806,15 @@ export function createCallViewModel$(
     ),
   );
 
+  /** The screen shares to show: everyone's, less our own where that is hidden. */
+  const visibleScreenShares$ = scope.behavior<ScreenShareViewModel[]>(
+    combineLatest(
+      [screenShares$, hideOwnStreamSetting.value$],
+      (screenShares, hideOwn) =>
+        hideOwn ? screenShares.filter((vm) => !vm.local) : screenShares,
+    ).pipe(distinctUntilChanged(arrayShallowEquals)),
+  );
+
   const joinSoundEffect$ = userMedia$.pipe(
     pairwise(),
     filter(
@@ -908,7 +929,12 @@ export function createCallViewModel$(
 
   const spotlightAndPip$ = scope.behavior(
     combineLatest(
-      [ringingMedia$, screenShares$, spotlightSpeaker$, localUserMediaForPip$],
+      [
+        ringingMedia$,
+        visibleScreenShares$,
+        spotlightSpeaker$,
+        localUserMediaForPip$,
+      ],
       (ringing, screenShares, speaker, localPip) =>
         computeSpotlight({ ringing, screenShares, speaker, localPip }),
     ).pipe(
@@ -975,7 +1001,7 @@ export function createCallViewModel$(
   );
 
   const oneOnOneLayoutMedia$: Behavior<OneOnOneMedia | null> = scope.behavior(
-    combineLatest([userMedia$, screenShares$]).pipe(
+    combineLatest([userMedia$, visibleScreenShares$]).pipe(
       switchMap(([userMedia, screenShares]) => {
         // One-on-one layout only supports 2 user media, no screen shares
         if (userMedia.length <= 2 && screenShares.length === 0) {
@@ -1517,6 +1543,13 @@ export function createCallViewModel$(
     screenShare$.pipe(map((track) => track !== undefined)),
   );
 
+  const screenCount$ = scope.behavior(
+    localTracks$.pipe(
+      map((tracks) => tracks.filter((t) => t.source === "screenShare").length),
+      distinctUntilChanged(),
+    ),
+  );
+
   const screenShareError$ = new BehaviorSubject<Error | null>(null);
   /**
    * Callback to toggle screen sharing. If null, screen sharing is not possible:
@@ -1544,6 +1577,27 @@ export function createCallViewModel$(
               e instanceof Error ? e : new Error(String(e)),
             );
           });
+        };
+  let pickingSecondScreen = false;
+  const toggleSecondScreen =
+    toggleScreenSharing === null || platform !== "desktop"
+      ? null
+      : (): void => {
+          // One picker at a time
+          if (pickingSecondScreen) return;
+          pickingSecondScreen = true;
+          (screenCount$.value > 1
+            ? stopLastScreen()
+            : shareAnotherScreen(capture.screenShare)
+          )
+            .catch((e: unknown) => {
+              logger.error("Second screen share failed", e);
+              if (isPermissionDenied(e)) return;
+              screenShareError$.next(
+                e instanceof Error ? e : new Error(String(e)),
+              );
+            })
+            .finally(() => (pickingSecondScreen = false));
         };
 
   // Tell the host and the analytics about the user's joins and leaves. The
@@ -1586,6 +1640,8 @@ export function createCallViewModel$(
     leave,
     toggleScreenSharing: toggleScreenSharing,
     sharingScreen$: sharingScreen$,
+    toggleSecondScreen,
+    screenCount$,
     camera$,
 
     tapScreen: (): void => screenTap$.next(),
