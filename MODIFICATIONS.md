@@ -85,3 +85,8 @@ paused, as before, so showing all of them downloads more.
   only one of the two.
 - "Show my own stream" in the Quality menu, and a button on your own stream, take it out of what you see
   (setting `hide-own-stream`). "Show my stream" in the top corner brings it back while you share. Others still get it, and it can still be clipped.
+
+## Calls always close (31 Dec 2026)
+
+Leaving waits for the leaving sound at most 4 seconds (`src/room/CallView.tsx`). A browser that had paused the
+sound never finished it, so the call stayed on screen.

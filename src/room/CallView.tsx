@@ -86,6 +86,12 @@ declare global {
   }
 }
 
+/**
+ * The longest to wait for the leaving sound, in milliseconds. A browser that has paused the
+ * sound never finishes it, which would leave the call on screen (Panzermaus modification).
+ */
+const LEAVE_SOUND_LIMIT = 4000;
+
 interface Props {
   /** The client to place the call with. */
   client: MatrixClient;
@@ -417,7 +423,12 @@ const LoadedCallView: FC<LoadedProps> = ({
         window.setTimeout(resolve, 10);
       });
 
-      void Promise.all([audioPromise, posthogRequest])
+      const audioOrLimit = Promise.race([
+        audioPromise,
+        new Promise((resolve) => window.setTimeout(resolve, LEAVE_SOUND_LIMIT)),
+      ]);
+
+      void Promise.all([audioOrLimit, posthogRequest])
         .catch((e) =>
           logger.error(
             "Failed to play leave audio and/or send PostHog leave event",

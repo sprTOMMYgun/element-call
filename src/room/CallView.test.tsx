@@ -295,6 +295,27 @@ test("Should ask the host to close when all other left and play a sound", async 
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
 }, 80000);
 
+test("Asks the host to close even when the leaving sound never finishes", async () => {
+  const user = userEvent.setup();
+  const close = vi.fn().mockResolvedValue(undefined);
+  playSound = vi.fn().mockReturnValue(new Promise<void>(() => {}));
+  (useAudioContext as MockedFunction<typeof useAudioContext>).mockReturnValue({
+    playSound,
+    playSoundLooping: vitest.fn(),
+    soundDuration: {},
+  });
+
+  const { getByText } = createCallView({
+    ...nullHostBridge,
+    setAlwaysOnScreen: vi.fn().mockResolvedValue(undefined),
+    close,
+  });
+  await user.click(getByText("Leave"));
+  await flushPromises();
+  expect(close).not.toHaveBeenCalled();
+  await waitFor(() => expect(close).toHaveBeenCalledOnce(), { timeout: 6000 });
+}, 80000);
+
 test("Waits for the host to say when to join, when preloaded", async () => {
   // Nothing to match device names against; the host names none anyway
   vi.spyOn(LivekitRoom, "getLocalDevices").mockResolvedValue([]);
