@@ -276,6 +276,12 @@ export async function setMicrophoneCrunch(amount: number): Promise<void> {
   }
 }
 
+/** When the sound being played into the microphone finishes (performance.now() time). */
+let soundUntil = 0;
+
+/** Whether one of your sounds is going into the microphone now. */
+export const isSoundPlaying = (): boolean => performance.now() < soundUntil;
+
 /** A sound being played into the microphone. */
 export interface PlayingSound {
   /** Resolves when the sound has finished or been stopped. */
@@ -320,9 +326,11 @@ export async function playIntoMicrophone(
       };
     });
     player.start();
+    soundUntil = performance.now() + buffer.duration * 1000;
     return {
       ended,
       stop: (): void => {
+        soundUntil = 0;
         try {
           player.stop();
         } catch {

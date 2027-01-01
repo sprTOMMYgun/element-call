@@ -90,3 +90,12 @@ paused, as before, so showing all of them downloads more.
 
 Leaving waits for the leaving sound at most 4 seconds (`src/room/CallView.tsx`). A browser that had paused the
 sound never finished it, so the call stayed on screen.
+
+## Intro sounds (1 Jan 2027)
+
+- When you join, the soundboard sound you chose as your intro plays to everyone, like any other sound
+  (`playIntro` in `src/components/Soundboard.tsx`). The choice comes from `/api/soundboard/intro` and is made in
+  Cinny's settings, not in the call. It plays 2 seconds after your microphone starts being sent, so the others can
+  hear it. Joining muted, it waits for you to unmute, for up to 30 seconds after joining.
+- The input sensitivity gate stays open while one of your sounds plays; before, it could cut sounds off while you
+  weren't talking (`isSoundPlaying` in `liveQuality.ts`).

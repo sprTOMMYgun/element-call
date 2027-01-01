@@ -8,6 +8,7 @@ Please see LICENSE in the repository root for full details.
 
 import {
   getLiveMicrophone,
+  isSoundPlaying,
   resumeLiveAudio,
 } from "@element-hq/matrixrtc-sdk";
 
@@ -142,7 +143,8 @@ export function startInputSensitivity(): () => void {
       return;
     }
     const now = performance.now();
-    if (level >= threshold) lastLoud = now;
+    // Soundboard sounds go out with the microphone, so they need it open too
+    if (level >= threshold || isSoundPlaying()) lastLoud = now;
     const open = now - lastLoud < HOLD_MS;
     if (open) {
       reopen(track);

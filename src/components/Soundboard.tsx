@@ -28,6 +28,7 @@ import {
 import classNames from "classnames";
 import { type MatrixClient } from "matrix-js-sdk";
 import {
+  getLiveMicrophone,
   onSoundboardMessage,
   playIntoMicrophone,
   type PlayingSound,
@@ -234,6 +235,63 @@ function stopAllLocal(): void {
   playing?.stop();
   playing = undefined;
   setQueued(0);
+}
+
+/** An intro that couldn't start this soon after joining is skipped. */
+const INTRO_WAIT_MS = 30_000;
+/** The others need a moment to start receiving (and decrypting) a new microphone. */
+const INTRO_SETTLE_MS = 2000;
+/** One intro for each time the call is opened, not after every reconnection. */
+let introDone = false;
+
+const sleep = async (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Browsers can refuse to start audio; the microphone would get stuck waiting for it. */
+async function audioMayStart(): Promise<boolean> {
+  const context = new AudioContext();
+  try {
+    await Promise.race([context.resume(), sleep(500)]);
+    return context.state === "running";
+  } finally {
+    void context.close();
+  }
+}
+
+/**
+ * Plays the intro sound you chose (in Cinny: Settings > Account) to everyone,
+ * once your microphone is being sent. If you join muted it plays when you
+ * unmute, unless that takes too long.
+ */
+async function playIntro(
+  client: MatrixClient,
+  cancelled: () => boolean,
+): Promise<void> {
+  const giveUp = Date.now() + INTRO_WAIT_MS;
+  const response = await api(client, "/intro");
+  const { sound } = (await response.json()) as { sound: Sound | null };
+  if (!sound) return;
+  await soundBytes(client, sound);
+  let sendingSince: number | undefined;
+  while (!cancelled() && !introDone && Date.now() < giveUp) {
+    const mic = getLiveMicrophone();
+    if (!mic || mic.isMuted) sendingSince = undefined;
+    else {
+      sendingSince ??= Date.now();
+      if (
+        Date.now() - sendingSince >= INTRO_SETTLE_MS &&
+        (await audioMayStart()) &&
+        !cancelled() &&
+        !introDone
+      ) {
+        introDone = true;
+        queue.push({ sound, client });
+        await drain();
+        return;
+      }
+    }
+    await sleep(250);
+  }
 }
 
 /**
@@ -678,5 +736,15 @@ export const SoundboardButton: FC<{ client: MatrixClient }> = ({ client }) => {
       }),
     [],
   );
+  useEffect(() => {
+    if (introDone) return;
+    let gone = false;
+    playIntro(client, () => gone).catch((e: unknown) =>
+      console.warn("Couldn't play your intro sound", e),
+    );
+    return (): void => {
+      gone = true;
+    };
+  }, [client]);
   return <SoundboardMenu client={client} open={open} onOpenChange={setOpen} />;
 };

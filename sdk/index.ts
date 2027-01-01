@@ -59,6 +59,7 @@ export * from "./src/media-backend/api";
 export {
   applyLiveQuality,
   getLiveMicrophone,
+  isSoundPlaying,
   resumeLiveAudio,
   setMicrophoneChannels,
   playIntoMicrophone,
